@@ -12,6 +12,37 @@ use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
+fn validate_bounds_inputs(low: &[f64], high: &[f64], slack: f64) -> PyResult<()> {
+    if low.len() != high.len() {
+        return Err(PyValueError::new_err(
+            "low and high must have the same length",
+        ));
+    }
+    if low.is_empty() {
+        return Err(PyValueError::new_err(
+            "bounds must have at least one dimension",
+        ));
+    }
+    if !slack.is_finite() || slack < 0.0 {
+        return Err(PyValueError::new_err(
+            "slack must be finite and non-negative",
+        ));
+    }
+    for (index, (&lo, &hi)) in low.iter().zip(high.iter()).enumerate() {
+        if !lo.is_finite() || !hi.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "bounds must be finite at index {index}: low={lo}, high={hi}"
+            )));
+        }
+        if lo > hi {
+            return Err(PyValueError::new_err(format!(
+                "each upper bound must be greater than or equal to the lower bound (index {index}: low={lo} > high={hi})"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// pyo3-exposed wrapper around `Bounds<f64>` constructed from numpy arrays.
 #[pyclass(name = "Bounds")]
 #[derive(Clone)]
@@ -28,8 +59,11 @@ impl PyBounds {
         high: PyReadonlyArray1<'_, f64>,
         slack: f64,
     ) -> PyResult<Self> {
-        let low = Array1::from_vec(low.as_slice()?.to_vec());
-        let high = Array1::from_vec(high.as_slice()?.to_vec());
+        let low_slice = low.as_slice()?;
+        let high_slice = high.as_slice()?;
+        validate_bounds_inputs(low_slice, high_slice, slack)?;
+        let low = Array1::from_vec(low_slice.to_vec());
+        let high = Array1::from_vec(high_slice.to_vec());
         Ok(Self {
             inner: Bounds::new(low, high, slack),
         })
@@ -56,6 +90,13 @@ impl PyBounds {
         x: PyReadonlyArray1<'py, f64>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
         let slice = x.as_slice()?;
+        if slice.len() != self.inner.dims {
+            return Err(PyValueError::new_err(format!(
+                "point has length {}, expected {}",
+                slice.len(),
+                self.inner.dims
+            )));
+        }
         let clipped = self.inner.clip(ArrayView1::from(slice));
         Ok(PyArray1::from_slice(
             py,
@@ -223,21 +264,7 @@ pub fn low_discrepancy_points(
 ) -> PyResult<Vec<Vec<f64>>> {
     let low = low.as_slice()?.to_vec();
     let high = high.as_slice()?.to_vec();
-    if low.len() != high.len() {
-        return Err(PyValueError::new_err(
-            "low and high must have the same length",
-        ));
-    }
-    if low.is_empty() {
-        return Err(PyValueError::new_err(
-            "bounds must have at least one dimension",
-        ));
-    }
-    if low.iter().zip(high.iter()).any(|(&lo, &hi)| hi < lo) {
-        return Err(PyValueError::new_err(
-            "each upper bound must be greater than or equal to the lower bound",
-        ));
-    }
+    validate_bounds_inputs(&low, &high, 0.0)?;
     let bounds = Bounds::new(Array1::from_vec(low), Array1::from_vec(high), 0.0);
     let points = crate::pointset::low_discrepancy_points(&bounds, n, skip);
     Ok(points.outer_iter().map(|row| row.to_vec()).collect())
@@ -255,21 +282,7 @@ pub fn shifted_low_discrepancy_points(
 ) -> PyResult<Vec<Vec<f64>>> {
     let low = low.as_slice()?.to_vec();
     let high = high.as_slice()?.to_vec();
-    if low.len() != high.len() {
-        return Err(PyValueError::new_err(
-            "low and high must have the same length",
-        ));
-    }
-    if low.is_empty() {
-        return Err(PyValueError::new_err(
-            "bounds must have at least one dimension",
-        ));
-    }
-    if low.iter().zip(high.iter()).any(|(&lo, &hi)| hi < lo) {
-        return Err(PyValueError::new_err(
-            "each upper bound must be greater than or equal to the lower bound",
-        ));
-    }
+    validate_bounds_inputs(&low, &high, 0.0)?;
     let bounds = Bounds::new(Array1::from_vec(low), Array1::from_vec(high), 0.0);
     let points = crate::pointset::shifted_low_discrepancy_points(&bounds, n, skip, seed);
     Ok(points.outer_iter().map(|row| row.to_vec()).collect())
