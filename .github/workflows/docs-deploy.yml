@@ -37,6 +37,19 @@ jobs:
         env:
           CARGO_HOME: ${{ runner.temp }}/.cargo
 
+      # Sphinx already copies llms.txt via html_extra_path. Copy again, with
+      # robots.txt, so the Pages artifact at docs/build has all three even if
+      # that extra path changes. Sitemap: https://eindir.rgoswami.me/sitemap.xml
+      - name: Copy robots.txt, llms.txt, and llms-full.txt into Pages output
+        run: |
+          set -euxo pipefail
+          test -f docs/robots.txt
+          test -f llms.txt
+          test -f llms-full.txt
+          cp docs/robots.txt docs/build/robots.txt
+          cp llms.txt docs/build/llms.txt
+          cp llms-full.txt docs/build/llms-full.txt
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:

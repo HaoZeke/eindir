@@ -1,0 +1,7 @@
+# Machine-readable manual for this site:
+# https://eindir.rgoswami.me/llms.txt
+# https://eindir.rgoswami.me/llms-full.txt
+User-agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Sitemap: https://eindir.rgoswami.me/sitemap.xml

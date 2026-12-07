@@ -59,7 +59,7 @@ jobs:
           tool: cbindgen
 
       - name: Build static + shared library
-        run: cargo build --release --target ${{ matrix.target }}
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Generate C header
         run: cbindgen --config cbindgen.toml --crate eindir-core --output eindir-core.h
@@ -182,7 +182,7 @@ jobs:
             echo "eindir-core ${ver} already on crates.io; nothing to upload."
             exit 0
           fi
-          cargo publish --no-verify
+          cargo publish --locked
 
   github-release:
     name: GitHub Release
