@@ -437,41 +437,145 @@ pub(crate) unsafe fn tensor_free(tensor: *mut DLManagedTensorVersioned) {
 // Constructor / destructor
 // ---------------------------------------------------------------------------
 
-/// Copy a 1-D bounds tensor of `dim` doubles, recording why on failure.
+fn bounds_error(message: String) -> Option<Vec<f64>> {
+    set_last_error(&message);
+    None
+}
+
+/// Largest `dim` whose `f64` buffer fits in `isize` bytes.
+fn max_f64_dim() -> usize {
+    (isize::MAX as usize) / std::mem::size_of::<f64>()
+}
+
+/// Require `low[i] <= high[i]` for every coordinate.
+///
+/// Non-finite values are rejected by [`copy_bounds`] before this runs, so the
+/// comparison is a total order.
+pub(crate) fn bounds_ordered(caller: &str, low: &[f64], high: &[f64]) -> bool {
+    for (index, (lo, hi)) in low.iter().zip(high.iter()).enumerate() {
+        if lo > hi {
+            set_last_error(&format!(
+                "{caller}: bounds_low[{index}] ({lo}) > bounds_high[{index}] ({hi})"
+            ));
+            return false;
+        }
+    }
+    true
+}
+
+/// Copy a 1-D CPU float64 bounds tensor of `dim` finite doubles.
+///
+/// Rejects a zero or oversized `dim`, a null tensor, a null or negative
+/// shape, a shape other than `[dim]`, a non-CPU device, a dtype other than
+/// IEEE-754 `f64` with one lane, a non-contiguous stride, a null data
+/// pointer, a `byte_offset` that overflows or is not aligned to `f64`, and
+/// any non-finite value. On failure the reason is stored for
+/// [`eindir_last_error`] and the return value is `None`.
 ///
 /// # Safety
 ///
-/// `tensor` must be null or point to a readable DLPack tensor whose data
-/// holds the number of doubles its shape states.
+/// `tensor` must be null or point to a readable [`DLManagedTensorVersioned`].
+/// When `shape` or `strides` is non-null, the first `i64` there must be
+/// readable. When the tensor passes every check below, `dim` finite `f64`
+/// values must be readable at `data + byte_offset`.
 pub(crate) unsafe fn copy_bounds(
     caller: &str,
     tensor: *const DLManagedTensorVersioned,
     name: &str,
     dim: usize,
 ) -> Option<Vec<f64>> {
+    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
+
+    let max_dim = max_f64_dim();
+    if dim == 0 || dim > max_dim {
+        let why = if dim == 0 {
+            "dim must be greater than 0".to_string()
+        } else {
+            format!("dim {dim} exceeds the maximum allocatable f64 length {max_dim}")
+        };
+        return bounds_error(format!("{caller}: {why}"));
+    }
     if tensor.is_null() {
-        set_last_error(&format!("{caller}: {name} is NULL"));
-        return None;
+        return bounds_error(format!("{caller}: {name} is NULL"));
     }
     let t = unsafe { &(*tensor).dl_tensor };
     if t.ndim != 1 {
-        set_last_error(&format!(
-            "{caller}: {name} must be 1-D, got ndim={}",
-            t.ndim
+        return bounds_error(format!("{caller}: {name} must be 1-D, got ndim={}", t.ndim));
+    }
+    if t.shape.is_null() {
+        return bounds_error(format!("{caller}: {name} shape is NULL"));
+    }
+    let shape0 = unsafe { *t.shape };
+    if shape0 < 0 {
+        return bounds_error(format!("{caller}: {name} shape[0] is negative ({shape0})"));
+    }
+    if shape0 as usize != dim {
+        return bounds_error(format!("{caller}: {name} length {shape0} != dim {dim}"));
+    }
+    if t.device.device_type != DLDeviceType::kDLCPU {
+        return bounds_error(format!(
+            "{caller}: {name} device_type must be kDLCPU, got {}",
+            t.device.device_type
         ));
-        return None;
     }
-    let len = unsafe { *t.shape } as usize;
-    if len != dim {
-        set_last_error(&format!("{caller}: {name} length {len} != dim {dim}"));
-        return None;
+    if t.dtype.code != DLDataTypeCode::kDLFloat || t.dtype.bits != 64 || t.dtype.lanes != 1 {
+        return bounds_error(format!(
+            "{caller}: {name} dtype must be float64 (kDLFloat bits=64 lanes=1), got {}",
+            t.dtype
+        ));
     }
-    let data = t.data as *const f64;
-    if data.is_null() {
-        set_last_error(&format!("{caller}: {name} data is NULL"));
-        return None;
+    // DLPack through 1.0: a null stride pointer means compact row-major.
+    // A 0- or 1-element vector is contiguous for any stride.
+    if dim > 1 && !t.strides.is_null() {
+        let stride = unsafe { *t.strides };
+        if stride != 1 {
+            return bounds_error(format!(
+                "{caller}: {name} strides must be NULL or 1 for a contiguous vector, got {stride}"
+            ));
+        }
     }
-    Some(unsafe { std::slice::from_raw_parts(data, len) }.to_vec())
+    if t.data.is_null() {
+        return bounds_error(format!("{caller}: {name} data is NULL"));
+    }
+    let Ok(byte_offset) = usize::try_from(t.byte_offset) else {
+        return bounds_error(format!(
+            "{caller}: {name} byte_offset {} does not fit in usize",
+            t.byte_offset
+        ));
+    };
+    // `<*mut u8>::checked_add` is not available here. Advance the address with
+    // `usize::checked_add`, then reattach the original pointer's provenance.
+    let Some(addr) = (t.data as usize).checked_add(byte_offset) else {
+        return bounds_error(format!(
+            "{caller}: {name} data pointer plus byte_offset {byte_offset} overflows"
+        ));
+    };
+    let start = t.data.cast::<u8>().with_addr(addr);
+    let align = std::mem::align_of::<f64>();
+    if addr % align != 0 {
+        return bounds_error(format!(
+            "{caller}: {name} data+byte_offset is not aligned to align_of::<f64>() ({align})"
+        ));
+    }
+    let Some(nbytes) = dim.checked_mul(std::mem::size_of::<f64>()) else {
+        return bounds_error(format!(
+            "{caller}: {name} allocation size for dim {dim} overflows"
+        ));
+    };
+    if addr.checked_add(nbytes).is_none() {
+        return bounds_error(format!(
+            "{caller}: {name} byte_offset {byte_offset} plus {nbytes} bytes overflows"
+        ));
+    }
+    let values = unsafe { std::slice::from_raw_parts(start.cast::<f64>(), dim) };
+    if let Some((index, value)) = values
+        .iter()
+        .enumerate()
+        .find(|(_, value)| !value.is_finite())
+    {
+        return bounds_error(format!("{caller}: {name}[{index}] is not finite ({value})"));
+    }
+    Some(values.to_vec())
 }
 
 /// Create a new heap-allocated objective handle from C callbacks.
@@ -484,9 +588,12 @@ pub(crate) unsafe fn copy_bounds(
 ///
 /// # Safety
 ///
-/// Both bounds pointers must reference readable one-dimensional DLPack tensors
-/// containing `dim` contiguous `f64` values. The callbacks and `user_data` must
-/// remain valid until the returned handle is freed.
+/// Both bounds pointers must be null or point to readable DLPack tensors.
+/// A tensor that passes validation must hold `dim` contiguous, finite `f64`
+/// values on the CPU at `data + byte_offset`, with `low[i] <= high[i]`.
+/// The callbacks and `user_data` must remain valid until the returned handle
+/// is freed. On validation failure this returns null and does not call
+/// `free_fn`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_new(
     dim: usize,
@@ -507,6 +614,9 @@ pub unsafe extern "C" fn eindir_objective_new(
             Some(v) => v,
             None => return std::ptr::null_mut(),
         };
+    if !bounds_ordered("eindir_objective_new", &low_vec, &high_vec) {
+        return std::ptr::null_mut();
+    }
 
     // Leak the Vecs into raw pointers -- eindir_objective_free reclaims them.
     let low = {
@@ -821,6 +931,7 @@ impl DifferentiableObjective<f64> for EindirObjectiveWrapper<'_> {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dlpk::sys::{DLDataType, DLDataTypeCode, DLDevice, DLDeviceType, DLPackVersion, DLTensor};
 
     #[test]
     fn version_is_not_empty() {
@@ -1070,6 +1181,334 @@ mod tests {
         assert_eq!(
             offset_of!(eindir_objective_t, low),
             std::mem::size_of::<usize>()
+        );
+    }
+
+    fn last_error() -> String {
+        let ptr = eindir_last_error();
+        unsafe { std::ffi::CStr::from_ptr(ptr) }
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    /// Mutable pieces of a 1-D DLPack tensor. Pointers in [`Self::managed`]
+    /// alias this value, so it must stay put until `eindir_objective_new` returns.
+    struct Spec {
+        data: *mut f64,
+        shape: i64,
+        stride: i64,
+        null_shape: bool,
+        null_strides: bool,
+        ndim: i32,
+        device: DLDeviceType,
+        code: DLDataTypeCode,
+        bits: u8,
+        lanes: u16,
+        byte_offset: u64,
+    }
+
+    impl Spec {
+        fn f64(data: &mut [f64]) -> Self {
+            Self {
+                data: data.as_mut_ptr(),
+                shape: data.len() as i64,
+                stride: 1,
+                null_shape: false,
+                null_strides: true,
+                ndim: 1,
+                device: DLDeviceType::kDLCPU,
+                code: DLDataTypeCode::kDLFloat,
+                bits: 64,
+                lanes: 1,
+                byte_offset: 0,
+            }
+        }
+
+        fn managed(&mut self) -> DLManagedTensorVersioned {
+            DLManagedTensorVersioned {
+                version: DLPackVersion { major: 1, minor: 0 },
+                manager_ctx: std::ptr::null_mut(),
+                deleter: None,
+                flags: 0,
+                dl_tensor: DLTensor {
+                    data: self.data.cast(),
+                    device: DLDevice {
+                        device_type: self.device,
+                        device_id: 0,
+                    },
+                    ndim: self.ndim,
+                    dtype: DLDataType {
+                        code: self.code,
+                        bits: self.bits,
+                        lanes: self.lanes,
+                    },
+                    shape: if self.null_shape {
+                        std::ptr::null_mut()
+                    } else {
+                        &mut self.shape
+                    },
+                    strides: if self.null_strides {
+                        std::ptr::null_mut()
+                    } else {
+                        &mut self.stride
+                    },
+                    byte_offset: self.byte_offset,
+                },
+            }
+        }
+    }
+
+    fn new_with(dim: usize, low: &mut Spec, high: &mut Spec) -> *mut eindir_objective_t {
+        let low_t = low.managed();
+        let high_t = high.managed();
+        unsafe {
+            eindir_objective_new(
+                dim,
+                &low_t,
+                &high_t,
+                sum_eval,
+                None,
+                std::ptr::null_mut(),
+                None,
+            )
+        }
+    }
+
+    fn assert_rejected(dim: usize, low: &mut Spec, high: &mut Spec, needle: &str) {
+        let obj = new_with(dim, low, high);
+        assert!(obj.is_null(), "expected NULL, last error: {}", last_error());
+        let err = last_error();
+        assert!(
+            err.contains(needle),
+            "error {err:?} does not contain {needle:?}"
+        );
+    }
+
+    fn valid_pair() -> (Vec<f64>, Vec<f64>) {
+        (vec![-1.0, -2.0], vec![1.0, 2.0])
+    }
+
+    #[test]
+    fn bounds_reject_null_shape() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.null_shape = true;
+        assert_rejected(2, &mut low, &mut high, "bounds_low shape is NULL");
+    }
+
+    #[test]
+    fn bounds_reject_negative_shape() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.shape = -1;
+        assert_rejected(
+            2,
+            &mut low,
+            &mut high,
+            "bounds_low shape[0] is negative (-1)",
+        );
+    }
+
+    #[test]
+    fn bounds_reject_f32_dtype() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.bits = 32;
+        assert_rejected(2, &mut low, &mut high, "got f32");
+    }
+
+    #[test]
+    fn bounds_reject_i64_dtype() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.code = DLDataTypeCode::kDLInt;
+        assert_rejected(2, &mut low, &mut high, "got i64");
+    }
+
+    #[test]
+    fn bounds_reject_vector_lanes() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.lanes = 2;
+        assert_rejected(2, &mut low, &mut high, "got f64x2");
+    }
+
+    #[test]
+    fn bounds_reject_cuda_device() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        high.device = DLDeviceType::kDLCUDA;
+        assert_rejected(
+            2,
+            &mut low,
+            &mut high,
+            "bounds_high device_type must be kDLCPU, got CUDA",
+        );
+    }
+
+    #[test]
+    fn bounds_reject_noncontiguous_stride() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.null_strides = false;
+        low.stride = 2;
+        assert_rejected(
+            2,
+            &mut low,
+            &mut high,
+            "bounds_low strides must be NULL or 1 for a contiguous vector, got 2",
+        );
+    }
+
+    #[test]
+    fn bounds_accept_unit_stride_null_stride_and_one_element_stride() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.null_strides = false;
+        high.null_strides = false;
+        low.stride = 1;
+        high.stride = 1;
+        let obj = new_with(2, &mut low, &mut high);
+        assert!(!obj.is_null(), "{}", last_error());
+        unsafe { eindir_objective_free(obj) };
+
+        let mut low_one = [-4.0];
+        let mut high_one = [4.0];
+        let mut low = Spec::f64(&mut low_one);
+        let mut high = Spec::f64(&mut high_one);
+        low.null_strides = false;
+        low.stride = 2;
+        high.null_strides = false;
+        high.stride = 5;
+        let obj = new_with(1, &mut low, &mut high);
+        assert!(!obj.is_null(), "{}", last_error());
+        unsafe { eindir_objective_free(obj) };
+    }
+
+    #[test]
+    fn bounds_honor_aligned_byte_offset_and_reject_misaligned() {
+        let mut low_storage = [99.0, -1.5, -2.5];
+        let mut high_storage = [99.0, 3.5, 4.5];
+        let mut low = Spec::f64(&mut low_storage);
+        let mut high = Spec::f64(&mut high_storage);
+        low.shape = 2;
+        high.shape = 2;
+        let offset = std::mem::size_of::<f64>() as u64;
+        low.byte_offset = offset;
+        high.byte_offset = offset;
+        let obj = new_with(2, &mut low, &mut high);
+        assert!(!obj.is_null(), "{}", last_error());
+        let mut buf = [0.0; 2];
+        let out = unsafe { create_borrowed_f64_1d(buf.as_mut_ptr(), 2) };
+        assert_eq!(
+            unsafe { eindir_objective_bounds_low(obj, out) },
+            eindir_status_t::EINDIR_SUCCESS
+        );
+        assert_eq!(buf, [-1.5, -2.5]);
+        assert_eq!(
+            unsafe { eindir_objective_bounds_high(obj, out) },
+            eindir_status_t::EINDIR_SUCCESS
+        );
+        assert_eq!(buf, [3.5, 4.5]);
+        unsafe {
+            tensor_free(out);
+            eindir_objective_free(obj);
+        }
+
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.byte_offset = 1;
+        assert_rejected(
+            2,
+            &mut low,
+            &mut high,
+            "bounds_low data+byte_offset is not aligned to align_of::<f64>() (8)",
+        );
+
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        low.byte_offset = u64::MAX;
+        assert_rejected(2, &mut low, &mut high, "byte_offset");
+        assert!(
+            last_error().contains("overflows") || last_error().contains("does not fit"),
+            "{}",
+            last_error()
+        );
+    }
+
+    #[test]
+    fn bounds_reject_non_finite_values() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut low_data = [bad, 0.0];
+            let mut high_data = [1.0, 1.0];
+            let mut low = Spec::f64(&mut low_data);
+            let mut high = Spec::f64(&mut high_data);
+            assert_rejected(2, &mut low, &mut high, "bounds_low[0] is not finite");
+        }
+        let mut low_data = [-1.0, -1.0];
+        let mut high_data = [1.0, f64::INFINITY];
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        assert_rejected(2, &mut low, &mut high, "bounds_high[1] is not finite");
+    }
+
+    #[test]
+    fn bounds_reject_low_above_high_and_accept_equal() {
+        let mut low_data = [-1.0, 5.0];
+        let mut high_data = [1.0, 4.0];
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        assert_rejected(
+            2,
+            &mut low,
+            &mut high,
+            "bounds_low[1] (5) > bounds_high[1] (4)",
+        );
+
+        let mut low_data = [1.0, 1.0];
+        let mut high_data = [1.0, 1.0];
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        let obj = new_with(2, &mut low, &mut high);
+        assert!(!obj.is_null(), "{}", last_error());
+        unsafe { eindir_objective_free(obj) };
+    }
+
+    #[test]
+    fn bounds_reject_zero_and_oversized_dim() {
+        let mut low_data = [-1.0];
+        let mut high_data = [1.0];
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        assert_rejected(0, &mut low, &mut high, "dim must be greater than 0");
+
+        let dim = (isize::MAX as usize) / std::mem::size_of::<f64>() + 1;
+        let obj = unsafe {
+            eindir_objective_new(
+                dim,
+                std::ptr::null(),
+                std::ptr::null(),
+                sum_eval,
+                None,
+                std::ptr::null_mut(),
+                None,
+            )
+        };
+        assert!(obj.is_null());
+        assert!(
+            last_error().contains("exceeds the maximum allocatable f64 length"),
+            "{}",
+            last_error()
         );
     }
 }
