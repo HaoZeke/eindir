@@ -9,6 +9,9 @@ concurrency:
   group: skills-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
   skills:
     name: Skills and llms.txt
@@ -16,9 +19,9 @@ jobs:
     env:
       COGAPP_VERSION: "3.6.0"
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
@@ -33,12 +36,12 @@ jobs:
 
       # rustfmt and clippy check the Rust skill's examples.
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
 
       - name: Setup sccache
-        uses: mozilla-actions/sccache-action@v0.0.9
+        uses: mozilla-actions/sccache-action@d651010b8da762cde178750d8eda7b5febfe147a # v0.0.9
         with:
           version: "v0.10.0"
 
@@ -56,7 +59,7 @@ jobs:
       # The C ABI skill fetches the DLPack headers itself and checks them
       # against DLPACK_SHA256 in ci.yml.
       - name: Install cargo-c
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
           tool: cargo-c
 
