@@ -463,6 +463,111 @@ pub(crate) fn bounds_ordered(caller: &str, low: &[f64], high: &[f64]) -> bool {
     true
 }
 
+/// Validate a 1-D CPU contiguous float64 DLPack tensor of length `dim`.
+///
+/// Rejects a zero or oversized `dim`, a null tensor, a null or negative
+/// shape, a shape other than `[dim]`, a non-CPU device, a dtype other than
+/// IEEE-754 `f64` with one lane, a non-contiguous stride, a null data
+/// pointer, and a `byte_offset` that overflows or is not aligned to `f64`.
+/// Returns the provenance-preserving `*mut f64` pointing to `data + byte_offset`.
+///
+/// # Safety
+///
+/// `tensor` must be null or point to a readable [`DLManagedTensorVersioned`].
+/// When `shape` or `strides` is non-null, the first `i64` there must be
+/// readable.
+pub(crate) unsafe fn validate_f64_1d_tensor(
+    caller: &str,
+    tensor: *const DLManagedTensorVersioned,
+    name: &str,
+    dim: usize,
+) -> Result<*mut f64, String> {
+    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
+
+    let max_dim = max_f64_dim();
+    if dim == 0 || dim > max_dim {
+        let why = if dim == 0 {
+            "dim must be greater than 0".to_string()
+        } else {
+            format!("dim {dim} exceeds the maximum allocatable f64 length {max_dim}")
+        };
+        return Err(format!("{caller}: {why}"));
+    }
+    if tensor.is_null() {
+        return Err(format!("{caller}: {name} is NULL"));
+    }
+    let t = unsafe { &(*tensor).dl_tensor };
+    if t.ndim != 1 {
+        return Err(format!("{caller}: {name} must be 1-D, got ndim={}", t.ndim));
+    }
+    if t.shape.is_null() {
+        return Err(format!("{caller}: {name} shape is NULL"));
+    }
+    let shape0 = unsafe { *t.shape };
+    if shape0 < 0 {
+        return Err(format!("{caller}: {name} shape[0] is negative ({shape0})"));
+    }
+    if shape0 as usize != dim {
+        return Err(format!("{caller}: {name} length {shape0} != dim {dim}"));
+    }
+    if t.device.device_type != DLDeviceType::kDLCPU {
+        return Err(format!(
+            "{caller}: {name} device_type must be kDLCPU, got {}",
+            t.device.device_type
+        ));
+    }
+    if t.dtype.code != DLDataTypeCode::kDLFloat || t.dtype.bits != 64 || t.dtype.lanes != 1 {
+        return Err(format!(
+            "{caller}: {name} dtype must be float64 (kDLFloat bits=64 lanes=1), got {}",
+            t.dtype
+        ));
+    }
+    // DLPack through 1.0: a null stride pointer means compact row-major.
+    // A 0- or 1-element vector is contiguous for any stride.
+    if dim > 1 && !t.strides.is_null() {
+        let stride = unsafe { *t.strides };
+        if stride != 1 {
+            return Err(format!(
+                "{caller}: {name} strides must be NULL or 1 for a contiguous vector, got {stride}"
+            ));
+        }
+    }
+    if t.data.is_null() {
+        return Err(format!("{caller}: {name} data is NULL"));
+    }
+    let Ok(byte_offset) = usize::try_from(t.byte_offset) else {
+        return Err(format!(
+            "{caller}: {name} byte_offset {} does not fit in usize",
+            t.byte_offset
+        ));
+    };
+    // `<*mut u8>::checked_add` is not available here. Advance the address with
+    // `usize::checked_add`, then reattach the original pointer's provenance.
+    let Some(addr) = (t.data as usize).checked_add(byte_offset) else {
+        return Err(format!(
+            "{caller}: {name} data pointer plus byte_offset {byte_offset} overflows"
+        ));
+    };
+    let start = t.data.cast::<u8>().with_addr(addr);
+    let align = std::mem::align_of::<f64>();
+    if addr % align != 0 {
+        return Err(format!(
+            "{caller}: {name} data+byte_offset is not aligned to align_of::<f64>() ({align})"
+        ));
+    }
+    let Some(nbytes) = dim.checked_mul(std::mem::size_of::<f64>()) else {
+        return Err(format!(
+            "{caller}: {name} allocation size for dim {dim} overflows"
+        ));
+    };
+    if addr.checked_add(nbytes).is_none() {
+        return Err(format!(
+            "{caller}: {name} byte_offset {byte_offset} plus {nbytes} bytes overflows"
+        ));
+    }
+    Ok(start.cast::<f64>())
+}
+
 /// Copy a 1-D CPU float64 bounds tensor of `dim` finite doubles.
 ///
 /// Rejects a zero or oversized `dim`, a null tensor, a null or negative
@@ -484,90 +589,11 @@ pub(crate) unsafe fn copy_bounds(
     name: &str,
     dim: usize,
 ) -> Option<Vec<f64>> {
-    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
-
-    let max_dim = max_f64_dim();
-    if dim == 0 || dim > max_dim {
-        let why = if dim == 0 {
-            "dim must be greater than 0".to_string()
-        } else {
-            format!("dim {dim} exceeds the maximum allocatable f64 length {max_dim}")
-        };
-        return bounds_error(format!("{caller}: {why}"));
-    }
-    if tensor.is_null() {
-        return bounds_error(format!("{caller}: {name} is NULL"));
-    }
-    let t = unsafe { &(*tensor).dl_tensor };
-    if t.ndim != 1 {
-        return bounds_error(format!("{caller}: {name} must be 1-D, got ndim={}", t.ndim));
-    }
-    if t.shape.is_null() {
-        return bounds_error(format!("{caller}: {name} shape is NULL"));
-    }
-    let shape0 = unsafe { *t.shape };
-    if shape0 < 0 {
-        return bounds_error(format!("{caller}: {name} shape[0] is negative ({shape0})"));
-    }
-    if shape0 as usize != dim {
-        return bounds_error(format!("{caller}: {name} length {shape0} != dim {dim}"));
-    }
-    if t.device.device_type != DLDeviceType::kDLCPU {
-        return bounds_error(format!(
-            "{caller}: {name} device_type must be kDLCPU, got {}",
-            t.device.device_type
-        ));
-    }
-    if t.dtype.code != DLDataTypeCode::kDLFloat || t.dtype.bits != 64 || t.dtype.lanes != 1 {
-        return bounds_error(format!(
-            "{caller}: {name} dtype must be float64 (kDLFloat bits=64 lanes=1), got {}",
-            t.dtype
-        ));
-    }
-    // DLPack through 1.0: a null stride pointer means compact row-major.
-    // A 0- or 1-element vector is contiguous for any stride.
-    if dim > 1 && !t.strides.is_null() {
-        let stride = unsafe { *t.strides };
-        if stride != 1 {
-            return bounds_error(format!(
-                "{caller}: {name} strides must be NULL or 1 for a contiguous vector, got {stride}"
-            ));
-        }
-    }
-    if t.data.is_null() {
-        return bounds_error(format!("{caller}: {name} data is NULL"));
-    }
-    let Ok(byte_offset) = usize::try_from(t.byte_offset) else {
-        return bounds_error(format!(
-            "{caller}: {name} byte_offset {} does not fit in usize",
-            t.byte_offset
-        ));
+    let start = match unsafe { validate_f64_1d_tensor(caller, tensor, name, dim) } {
+        Ok(ptr) => ptr,
+        Err(msg) => return bounds_error(msg),
     };
-    // `<*mut u8>::checked_add` is not available here. Advance the address with
-    // `usize::checked_add`, then reattach the original pointer's provenance.
-    let Some(addr) = (t.data as usize).checked_add(byte_offset) else {
-        return bounds_error(format!(
-            "{caller}: {name} data pointer plus byte_offset {byte_offset} overflows"
-        ));
-    };
-    let start = t.data.cast::<u8>().with_addr(addr);
-    let align = std::mem::align_of::<f64>();
-    if addr % align != 0 {
-        return bounds_error(format!(
-            "{caller}: {name} data+byte_offset is not aligned to align_of::<f64>() ({align})"
-        ));
-    }
-    let Some(nbytes) = dim.checked_mul(std::mem::size_of::<f64>()) else {
-        return bounds_error(format!(
-            "{caller}: {name} allocation size for dim {dim} overflows"
-        ));
-    };
-    if addr.checked_add(nbytes).is_none() {
-        return bounds_error(format!(
-            "{caller}: {name} byte_offset {byte_offset} plus {nbytes} bytes overflows"
-        ));
-    }
-    let values = unsafe { std::slice::from_raw_parts(start.cast::<f64>(), dim) };
+    let values = unsafe { std::slice::from_raw_parts(start as *const f64, dim) };
     if let Some((index, value)) = values
         .iter()
         .enumerate()
@@ -697,7 +723,7 @@ pub unsafe extern "C" fn eindir_objective_dim(obj: *const eindir_objective_t) ->
 /// # Safety
 ///
 /// `obj` must point to a live objective and `out` must describe writable,
-/// contiguous `f64` storage for at least `eindir_objective_dim(obj)` values.
+/// contiguous `f64` CPU storage for `eindir_objective_dim(obj)` values.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_bounds_low(
     obj: *const eindir_objective_t,
@@ -709,12 +735,19 @@ pub unsafe extern "C" fn eindir_objective_bounds_low(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
-        let t = unsafe { &(*out).dl_tensor };
-        let dst = t.data as *mut f64;
-        if dst.is_null() {
-            set_last_error("eindir_objective_bounds_low: tensor data is NULL");
+        if o.low.is_null() {
+            set_last_error("eindir_objective_bounds_low: objective low pointer is NULL");
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
+        let dst = match unsafe {
+            validate_f64_1d_tensor("eindir_objective_bounds_low", out, "out", o.dim)
+        } {
+            Ok(ptr) => ptr,
+            Err(msg) => {
+                set_last_error(&msg);
+                return eindir_status_t::EINDIR_INVALID_PARAMETER;
+            }
+        };
         unsafe { std::ptr::copy_nonoverlapping(o.low, dst, o.dim) };
         eindir_status_t::EINDIR_SUCCESS
     }))
@@ -725,7 +758,7 @@ pub unsafe extern "C" fn eindir_objective_bounds_low(
 /// # Safety
 ///
 /// `obj` must point to a live objective and `out` must describe writable,
-/// contiguous `f64` storage for at least `eindir_objective_dim(obj)` values.
+/// contiguous `f64` CPU storage for `eindir_objective_dim(obj)` values.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_bounds_high(
     obj: *const eindir_objective_t,
@@ -737,12 +770,19 @@ pub unsafe extern "C" fn eindir_objective_bounds_high(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
-        let t = unsafe { &(*out).dl_tensor };
-        let dst = t.data as *mut f64;
-        if dst.is_null() {
-            set_last_error("eindir_objective_bounds_high: tensor data is NULL");
+        if o.high.is_null() {
+            set_last_error("eindir_objective_bounds_high: objective high pointer is NULL");
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
+        let dst = match unsafe {
+            validate_f64_1d_tensor("eindir_objective_bounds_high", out, "out", o.dim)
+        } {
+            Ok(ptr) => ptr,
+            Err(msg) => {
+                set_last_error(&msg);
+                return eindir_status_t::EINDIR_INVALID_PARAMETER;
+            }
+        };
         unsafe { std::ptr::copy_nonoverlapping(o.high, dst, o.dim) };
         eindir_status_t::EINDIR_SUCCESS
     }))
@@ -757,7 +797,8 @@ pub unsafe extern "C" fn eindir_objective_bounds_high(
 /// # Safety
 ///
 /// `obj` must point to a live objective, `x` must be readable by its registered
-/// callback, and `value_out` must point to writable `f64` storage.
+/// callback (1-D contiguous CPU float64 tensor of length `dim`), and
+/// `value_out` must point to writable `f64` storage.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_eval(
     obj: *const eindir_objective_t,
@@ -778,6 +819,11 @@ pub unsafe extern "C" fn eindir_objective_eval(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
+        if let Err(msg) = unsafe { validate_f64_1d_tensor("eindir_objective_eval", x, "x", o.dim) }
+        {
+            set_last_error(&msg);
+            return eindir_status_t::EINDIR_INVALID_PARAMETER;
+        }
         unsafe { (o.eval_fn)(o.user_data, x, value_out) }
     }))
 }
@@ -788,8 +834,9 @@ pub unsafe extern "C" fn eindir_objective_eval(
 ///
 /// # Safety
 ///
-/// `obj` must point to a live objective; `x` and `grad_out` must satisfy the
-/// registered gradient callback's readable-input and writable-output contracts.
+/// `obj` must point to a live objective; `x` and `grad_out` must be 1-D
+/// contiguous CPU float64 tensors of length `dim` satisfying the registered
+/// gradient callback's readable-input and writable-output contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_grad(
     obj: *const eindir_objective_t,
@@ -810,6 +857,17 @@ pub unsafe extern "C" fn eindir_objective_grad(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
+        if let Err(msg) = unsafe { validate_f64_1d_tensor("eindir_objective_grad", x, "x", o.dim) }
+        {
+            set_last_error(&msg);
+            return eindir_status_t::EINDIR_INVALID_PARAMETER;
+        }
+        if let Err(msg) =
+            unsafe { validate_f64_1d_tensor("eindir_objective_grad", grad_out, "grad_out", o.dim) }
+        {
+            set_last_error(&msg);
+            return eindir_status_t::EINDIR_INVALID_PARAMETER;
+        }
         match o.grad_fn {
             Some(gf) => unsafe { gf(o.user_data, x, grad_out) },
             None => {
@@ -1510,5 +1568,79 @@ mod tests {
             "{}",
             last_error()
         );
+    }
+
+    #[test]
+    fn accessors_and_eval_grad_reject_invalid_dlpack_tensors() {
+        let (mut low_data, mut high_data) = valid_pair();
+        let mut low = Spec::f64(&mut low_data);
+        let mut high = Spec::f64(&mut high_data);
+        let obj = new_with(2, &mut low, &mut high);
+        assert!(!obj.is_null(), "{}", last_error());
+
+        // Non-CPU output tensor rejected by bounds_low and bounds_high.
+        let mut buf = [0.0_f64; 2];
+        let mut bad_out = Spec::f64(&mut buf);
+        bad_out.device = DLDeviceType::kDLCUDA;
+        let mut bad_out_t = bad_out.managed();
+        assert_eq!(
+            unsafe { eindir_objective_bounds_low(obj, &mut bad_out_t) },
+            eindir_status_t::EINDIR_INVALID_PARAMETER
+        );
+        assert!(last_error().contains("device_type must be kDLCPU"));
+        assert_eq!(
+            unsafe { eindir_objective_bounds_high(obj, &mut bad_out_t) },
+            eindir_status_t::EINDIR_INVALID_PARAMETER
+        );
+        assert!(last_error().contains("device_type must be kDLCPU"));
+
+        // Non-zero aligned byte_offset honored by bounds_low and bounds_high.
+        let mut padded = [99.0_f64, 0.0, 0.0];
+        let mut off_out = Spec::f64(&mut padded);
+        off_out.shape = 2;
+        off_out.byte_offset = std::mem::size_of::<f64>() as u64;
+        let mut off_out_t = off_out.managed();
+        assert_eq!(
+            unsafe { eindir_objective_bounds_low(obj, &mut off_out_t) },
+            eindir_status_t::EINDIR_SUCCESS
+        );
+        assert_eq!(padded, [99.0, -1.0, -2.0]);
+        assert_eq!(
+            unsafe { eindir_objective_bounds_high(obj, &mut off_out_t) },
+            eindir_status_t::EINDIR_SUCCESS
+        );
+        assert_eq!(padded, [99.0, 1.0, 2.0]);
+
+        // float32 x rejected by eindir_objective_eval before callback runs.
+        let mut f32_x = [1.0_f32, 2.0];
+        let mut bad_x = Spec::f64(&mut buf);
+        bad_x.data = f32_x.as_mut_ptr().cast();
+        bad_x.code = DLDataTypeCode::kDLFloat;
+        bad_x.bits = 32;
+        let bad_x_t = bad_x.managed();
+        let mut val = 0.0;
+        assert_eq!(
+            unsafe { eindir_objective_eval(obj, &bad_x_t, &mut val) },
+            eindir_status_t::EINDIR_INVALID_PARAMETER
+        );
+        assert!(last_error().contains("dtype must be float64"));
+
+        // Non-contiguous stride rejected by eindir_objective_grad.
+        let mut x_data = [1.0_f64, 2.0];
+        let mut x_spec = Spec::f64(&mut x_data);
+        let x_t = x_spec.managed();
+        let mut g_data = [0.0_f64; 4];
+        let mut bad_g = Spec::f64(&mut g_data);
+        bad_g.shape = 2;
+        bad_g.null_strides = false;
+        bad_g.stride = 2;
+        let mut bad_g_t = bad_g.managed();
+        assert_eq!(
+            unsafe { eindir_objective_grad(obj, &x_t, &mut bad_g_t) },
+            eindir_status_t::EINDIR_INVALID_PARAMETER
+        );
+        assert!(last_error().contains("strides must be NULL or 1"));
+
+        unsafe { eindir_objective_free(obj) };
     }
 }

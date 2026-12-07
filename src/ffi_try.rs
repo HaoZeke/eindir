@@ -32,7 +32,10 @@ use dlpk::sys::DLManagedTensorVersioned;
 use ndarray::{Array1, ArrayView1};
 use thiserror::Error;
 
-use crate::ffi::{copy_bounds, create_borrowed_f64_1d, set_last_error, tensor_free};
+use crate::ffi::{
+    bounds_ordered, copy_bounds, create_borrowed_f64_1d, set_last_error, tensor_free,
+    validate_f64_1d_tensor,
+};
 use crate::{Bounds, TryDifferentiableObjective, TryGradient, TryObjective};
 
 /// Status of a fallible callback or entry point that succeeded.
@@ -363,6 +366,9 @@ pub unsafe extern "C" fn eindir_try_objective_new(
     let Some(high) = (unsafe { copy_bounds(caller, bounds_high, "bounds_high", dim) }) else {
         return std::ptr::null_mut();
     };
+    if !bounds_ordered(caller, &low, &high) {
+        return std::ptr::null_mut();
+    }
     let low = Box::into_raw(low.into_boxed_slice()).cast::<f64>();
     let high = Box::into_raw(high.into_boxed_slice()).cast::<f64>();
     Box::into_raw(Box::new(eindir_try_objective_t {
@@ -473,7 +479,13 @@ pub unsafe extern "C" fn eindir_try_objective_eval(
                 "eindir_try_objective_eval: NULL argument".to_string(),
             );
         }
-        match unsafe { call_eval(&*obj, x, value_out) } {
+        let o = unsafe { &*obj };
+        if let Err(msg) =
+            unsafe { validate_f64_1d_tensor("eindir_try_objective_eval", x, "x", o.dim) }
+        {
+            return (EINDIR_TRY_INVALID_PARAMETER, msg);
+        }
+        match unsafe { call_eval(o, x, value_out) } {
             Ok(()) => (EINDIR_TRY_SUCCESS, String::new()),
             Err(error) => (error.code, error.message),
         }
@@ -509,7 +521,18 @@ pub unsafe extern "C" fn eindir_try_objective_grad(
                 "eindir_try_objective_grad: NULL argument".to_string(),
             );
         }
-        match unsafe { call_grad(&*obj, x, grad_out) } {
+        let o = unsafe { &*obj };
+        if let Err(msg) =
+            unsafe { validate_f64_1d_tensor("eindir_try_objective_grad", x, "x", o.dim) }
+        {
+            return (EINDIR_TRY_INVALID_PARAMETER, msg);
+        }
+        if let Err(msg) = unsafe {
+            validate_f64_1d_tensor("eindir_try_objective_grad", grad_out, "grad_out", o.dim)
+        } {
+            return (EINDIR_TRY_INVALID_PARAMETER, msg);
+        }
+        match unsafe { call_grad(o, x, grad_out) } {
             Ok(()) => (EINDIR_TRY_SUCCESS, String::new()),
             Err(error) => (error.code, error.message),
         }
@@ -1164,6 +1187,54 @@ mod tests {
 
         unsafe {
             tensor_free(x_t);
+            eindir_try_objective_free(obj);
+        }
+    }
+
+    #[test]
+    fn try_objective_new_rejects_inverted_bounds_and_eval_validates_tensor() {
+        let mut low = [5.0_f64, 0.0];
+        let mut high = [1.0_f64, 1.0];
+        let low_t = unsafe { create_borrowed_f64_1d(low.as_mut_ptr(), 2) };
+        let high_t = unsafe { create_borrowed_f64_1d(high.as_mut_ptr(), 2) };
+        let obj = unsafe {
+            eindir_try_objective_new(
+                2,
+                low_t,
+                high_t,
+                sphere_eval,
+                None,
+                std::ptr::null_mut(),
+                None,
+            )
+        };
+        assert!(obj.is_null());
+        assert!(last_error_text().contains("bounds_low[0] (5) > bounds_high[0] (1)"));
+        unsafe {
+            tensor_free(low_t);
+            tensor_free(high_t);
+        }
+
+        // Wrong-length x rejected by eindir_try_objective_eval before callback runs.
+        let obj = make(sphere_eval, Some(sphere_grad), 2);
+        let mut x3 = [1.0_f64, 2.0, 3.0];
+        let x3_t = unsafe { create_borrowed_f64_1d(x3.as_mut_ptr(), 3) };
+        let mut val = 0.0;
+        let mut buf = [0 as c_char; 64];
+        let status =
+            unsafe { eindir_try_objective_eval(obj, x3_t, &mut val, buf.as_mut_ptr(), 64) };
+        assert_eq!(status, EINDIR_TRY_INVALID_PARAMETER);
+        assert!(message_text(&buf).contains("x length 3 != dim 2"));
+
+        let mut x2 = [1.0_f64, 2.0];
+        let x2_t = unsafe { create_borrowed_f64_1d(x2.as_mut_ptr(), 2) };
+        let status = unsafe { eindir_try_objective_grad(obj, x2_t, x3_t, buf.as_mut_ptr(), 64) };
+        assert_eq!(status, EINDIR_TRY_INVALID_PARAMETER);
+        assert!(message_text(&buf).contains("grad_out length 3 != dim 2"));
+
+        unsafe {
+            tensor_free(x3_t);
+            tensor_free(x2_t);
             eindir_try_objective_free(obj);
         }
     }

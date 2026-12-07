@@ -41,3 +41,38 @@ def test_py_objective_bounds_round_trip():
     b = obj.bounds
     assert b.dims == 2
     assert abs(b.slack - 1e-3) < 1e-9
+
+
+def test_bounds_validation_raises_value_error_instead_of_panicking():
+    import pytest
+
+    with pytest.raises(ValueError, match="same length"):
+        core.Bounds(np.array([0.0]), np.array([1.0, 2.0]))
+
+    with pytest.raises(ValueError, match="at least one dimension"):
+        core.Bounds(np.array([], dtype=np.float64), np.array([], dtype=np.float64))
+
+    with pytest.raises(ValueError, match="slack"):
+        core.Bounds(np.array([0.0]), np.array([1.0]), -0.1)
+
+    with pytest.raises(ValueError, match="slack"):
+        core.Bounds(np.array([0.0]), np.array([1.0]), float("nan"))
+
+    with pytest.raises(ValueError, match="finite"):
+        core.Bounds(np.array([float("nan")]), np.array([1.0]))
+
+    with pytest.raises(ValueError, match="finite"):
+        core.Bounds(np.array([0.0]), np.array([float("inf")]))
+
+    with pytest.raises(ValueError, match="upper bound"):
+        core.Bounds(np.array([2.0, 0.0]), np.array([1.0, 1.0]))
+
+    b = core.Bounds(np.array([-1.0, -1.0]), np.array([1.0, 1.0]), 0.0)
+    with pytest.raises(ValueError, match="length"):
+        b.clip(np.array([0.0]))
+
+    with pytest.raises(ValueError, match="finite"):
+        core.low_discrepancy_points(np.array([float("nan")]), np.array([1.0]), 4)
+
+    with pytest.raises(ValueError, match="finite"):
+        core.shifted_low_discrepancy_points(np.array([0.0]), np.array([float("inf")]), 4)

@@ -71,8 +71,7 @@ static struct DLManagedTensorVersioned vector(double *data, int64_t *shape) {
 
 ## Callbacks
 
-`eindir_objective_eval` and `eindir_objective_grad` check only that the handle, the point and the output are not NULL, then hand the point to your callback as it is.
-The callback has to check the shape, dtype, device and strides, and honour `byte_offset`:
+`eindir_objective_eval`, `eindir_objective_grad`, `eindir_try_objective_eval`, `eindir_try_objective_grad`, `eindir_objective_bounds_low`, and `eindir_objective_bounds_high` validate that every DLPack tensor argument is 1-D, has length `dim`, lives on `kDLCPU`, uses IEEE-754 `float64` (`kDLFloat`, 64 bits, 1 lane), is contiguous (`strides == NULL` or `strides[0] == 1` for `dim > 1`), and has an aligned, non-overflowing `data + byte_offset`. Callbacks should still honour `byte_offset`:
 
 ```c
 static int is_f64_vector(const struct DLManagedTensorVersioned *t, int64_t n) {
@@ -155,9 +154,8 @@ Rust drivers see the new handle through `EindirTryObjectiveWrapper`, whose error
     CHECK(obj != NULL, "eindir_objective_new");
 ```
 
-- `eindir_objective_new` copies the bounds, so their tensors can go once it returns.
-  It checks that they are 1-D, `dim` long and not NULL, then reads `dim` doubles from `data`, ignoring dtype, strides and `byte_offset`.
-  Pass contiguous float64 with a zero offset.
+- `eindir_objective_new` and `eindir_try_objective_new` copy the bounds, so their tensors can go once the call returns.
+  Both validate the full 1-D CPU contiguous `float64` DLPack contract (ndim, shape, device, dtype, strides, aligned non-overflowing `data + byte_offset`), reject non-finite values, and require `bounds_low[i] <= bounds_high[i]` for every coordinate.
 - When it returns NULL it has not called `free_fn`, so `user_data` is still yours.
 - `eindir_objective_free` calls `free_fn(user_data)` when both are set, frees the bounds and the handle, and does nothing for NULL.
 - A library can instead embed the handle as the first member of its own struct and pass `&p.base` wherever an `eindir_objective_t *` is wanted.
