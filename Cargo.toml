@@ -58,6 +58,15 @@ name = "eindir_core"
 [package.metadata.capi.install.include]
 asset = [{ from = "include/eindir-core.hpp", to = "." }]
 
+[package.metadata.eindir.abi]
+family = "eindir.objective"
+major = 1
+minor = 2
+objective_layout = 3
+dlpack_major = 1
+dlpack_minor = 0
+features = ["gradient", "batch", "try_callbacks"]
+
 [profile.dist]
 inherits = "release"
 lto      = "thin"

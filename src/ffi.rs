@@ -52,6 +52,16 @@ pub enum eindir_status_t {
 
 /// Stable ABI family name for the embeddable objective handle.
 pub const EINDIR_ABI_FAMILY: &[u8] = b"eindir.objective\0";
+/// Major ABI revision; incompatible layout changes increment this value.
+pub const EINDIR_ABI_MAJOR: u32 = 1;
+/// Minor ABI revision; additive compatible changes increment this value.
+pub const EINDIR_ABI_MINOR: u32 = 2;
+/// Revision of the embedded `eindir_objective_t` struct layout.
+pub const EINDIR_OBJECTIVE_LAYOUT: u32 = 3;
+/// Major DLPack specification version required by callbacks.
+pub const EINDIR_DLPACK_MAJOR: u32 = 1;
+/// Minor DLPack specification version required by callbacks.
+pub const EINDIR_DLPACK_MINOR: u32 = 0;
 /// Feature bit indicating that analytic gradients are supported by the handle.
 pub const EINDIR_ABI_FEATURE_GRADIENT: u64 = 1 << 0;
 /// Feature bit indicating that batched objective evaluation is supported.
@@ -59,6 +69,9 @@ pub const EINDIR_ABI_FEATURE_BATCH: u64 = 1 << 1;
 /// Feature bit indicating that fallible callbacks with a status code and a
 /// message are supported (`eindir_try_objective_t`).
 pub const EINDIR_ABI_FEATURE_TRY_CALLBACKS: u64 = 1 << 2;
+/// Full bitset of ABI features supported by this eindir-core build.
+pub const EINDIR_ABI_FEATURES: u64 =
+    EINDIR_ABI_FEATURE_GRADIENT | EINDIR_ABI_FEATURE_BATCH | EINDIR_ABI_FEATURE_TRY_CALLBACKS;
 
 /// Objective operation bit indicating that the value callback is available.
 pub const EINDIR_OBJECTIVE_OPERATION_ENERGY: u64 = 1 << 0;
@@ -248,16 +261,14 @@ pub extern "C" fn eindir_core_abi_family() -> *const c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn eindir_core_abi_stamp() -> eindir_abi_stamp_t {
     eindir_abi_stamp_t {
-        abi_major: 1,
-        abi_minor: 2,
-        objective_layout: 3,
+        abi_major: EINDIR_ABI_MAJOR,
+        abi_minor: EINDIR_ABI_MINOR,
+        objective_layout: EINDIR_OBJECTIVE_LAYOUT,
         objective_size: std::mem::size_of::<eindir_objective_t>(),
         objective_align: std::mem::align_of::<eindir_objective_t>(),
-        dlpack_major: 1,
-        dlpack_minor: 0,
-        features: EINDIR_ABI_FEATURE_GRADIENT
-            | EINDIR_ABI_FEATURE_BATCH
-            | EINDIR_ABI_FEATURE_TRY_CALLBACKS,
+        dlpack_major: EINDIR_DLPACK_MAJOR,
+        dlpack_minor: EINDIR_DLPACK_MINOR,
+        features: EINDIR_ABI_FEATURES,
     }
 }
 
@@ -1001,9 +1012,9 @@ mod tests {
     #[test]
     fn abi_stamp_describes_the_embedded_objective_contract() {
         let stamp = eindir_core_abi_stamp();
-        assert_eq!(stamp.abi_major, 1);
-        assert_eq!(stamp.abi_minor, 2);
-        assert_eq!(stamp.objective_layout, 3);
+        assert_eq!(stamp.abi_major, EINDIR_ABI_MAJOR);
+        assert_eq!(stamp.abi_minor, EINDIR_ABI_MINOR);
+        assert_eq!(stamp.objective_layout, EINDIR_OBJECTIVE_LAYOUT);
         assert_eq!(
             stamp.objective_size,
             std::mem::size_of::<eindir_objective_t>()
@@ -1012,10 +1023,159 @@ mod tests {
             stamp.objective_align,
             std::mem::align_of::<eindir_objective_t>()
         );
-        assert_eq!(stamp.dlpack_major, 1);
-        assert_eq!(stamp.dlpack_minor, 0);
+        assert_eq!(stamp.dlpack_major, EINDIR_DLPACK_MAJOR);
+        assert_eq!(stamp.dlpack_minor, EINDIR_DLPACK_MINOR);
+        assert_eq!(stamp.features, EINDIR_ABI_FEATURES);
         assert!(stamp.features & EINDIR_ABI_FEATURE_GRADIENT != 0);
+        assert!(stamp.features & EINDIR_ABI_FEATURE_BATCH != 0);
         assert!(stamp.features & EINDIR_ABI_FEATURE_TRY_CALLBACKS != 0);
+    }
+
+    #[test]
+    fn abi_compatible_accepts_additive_minors_and_feature_subsets() {
+        let base = eindir_core_abi_stamp();
+        for minor in 0..=base.abi_minor {
+            let candidate = eindir_abi_stamp_t {
+                abi_minor: minor,
+                ..base
+            };
+            assert_eq!(
+                unsafe { eindir_core_abi_compatible(&candidate) },
+                1,
+                "additive minor {minor} must stay compatible with {}",
+                base.abi_minor
+            );
+        }
+        for features in [
+            0,
+            EINDIR_ABI_FEATURE_GRADIENT,
+            EINDIR_ABI_FEATURE_BATCH,
+            EINDIR_ABI_FEATURE_TRY_CALLBACKS,
+            EINDIR_ABI_FEATURE_GRADIENT | EINDIR_ABI_FEATURE_BATCH,
+            EINDIR_ABI_FEATURES,
+        ] {
+            let candidate = eindir_abi_stamp_t { features, ..base };
+            assert_eq!(
+                unsafe { eindir_core_abi_compatible(&candidate) },
+                1,
+                "feature subset {features:#x} must be accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn abi_compatible_rejects_null_major_layout_dlpack_and_unknown_features() {
+        assert_eq!(unsafe { eindir_core_abi_compatible(std::ptr::null()) }, 0);
+        let base = eindir_core_abi_stamp();
+        let bad_cases = [
+            (
+                "major 0",
+                eindir_abi_stamp_t {
+                    abi_major: 0,
+                    ..base
+                },
+            ),
+            (
+                "newer major",
+                eindir_abi_stamp_t {
+                    abi_major: base.abi_major + 1,
+                    ..base
+                },
+            ),
+            (
+                "newer minor",
+                eindir_abi_stamp_t {
+                    abi_minor: base.abi_minor + 1,
+                    ..base
+                },
+            ),
+            (
+                "older layout",
+                eindir_abi_stamp_t {
+                    objective_layout: base.objective_layout - 1,
+                    ..base
+                },
+            ),
+            (
+                "newer layout",
+                eindir_abi_stamp_t {
+                    objective_layout: base.objective_layout + 1,
+                    ..base
+                },
+            ),
+            (
+                "size mismatch",
+                eindir_abi_stamp_t {
+                    objective_size: base.objective_size + 1,
+                    ..base
+                },
+            ),
+            (
+                "align mismatch",
+                eindir_abi_stamp_t {
+                    objective_align: base.objective_align * 2,
+                    ..base
+                },
+            ),
+            (
+                "dlpack major mismatch",
+                eindir_abi_stamp_t {
+                    dlpack_major: base.dlpack_major + 1,
+                    ..base
+                },
+            ),
+            (
+                "newer dlpack minor",
+                eindir_abi_stamp_t {
+                    dlpack_minor: base.dlpack_minor + 1,
+                    ..base
+                },
+            ),
+            (
+                "unknown feature bit",
+                eindir_abi_stamp_t {
+                    features: base.features | (1 << 60),
+                    ..base
+                },
+            ),
+            (
+                "next reserved feature bit",
+                eindir_abi_stamp_t {
+                    features: EINDIR_ABI_FEATURES | (1 << 3),
+                    ..base
+                },
+            ),
+        ];
+        for (label, candidate) in bad_cases {
+            assert_eq!(
+                unsafe { eindir_core_abi_compatible(&candidate) },
+                0,
+                "{label} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn cargo_metadata_abi_contract_matches_runtime_stamp() {
+        let cargo_toml = include_str!("../Cargo.toml");
+        let section = cargo_toml
+            .split("[package.metadata.eindir.abi]")
+            .nth(1)
+            .expect("Cargo.toml must declare [package.metadata.eindir.abi]");
+        let section = section.split("\n[").next().unwrap_or(section);
+        let stamp = eindir_core_abi_stamp();
+        let family = unsafe { CStr::from_ptr(eindir_core_abi_family()) }
+            .to_str()
+            .expect("ABI family must be valid UTF-8");
+        assert!(section.contains(&format!("family = \"{family}\"")));
+        assert!(section.contains(&format!("major = {}", stamp.abi_major)));
+        assert!(section.contains(&format!("minor = {}", stamp.abi_minor)));
+        assert!(section.contains(&format!("objective_layout = {}", stamp.objective_layout)));
+        assert!(section.contains(&format!("dlpack_major = {}", stamp.dlpack_major)));
+        assert!(section.contains(&format!("dlpack_minor = {}", stamp.dlpack_minor)));
+        assert!(section.contains("\"gradient\""));
+        assert!(section.contains("\"batch\""));
+        assert!(section.contains("\"try_callbacks\""));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 #include <eindir-core.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -73,15 +74,100 @@ static int expect_reject(uintptr_t dim, struct DLManagedTensorVersioned *low,
     return 0;
 }
 
+struct objective_align_probe {
+    char pad;
+    struct eindir_objective_t obj;
+};
+
 static int abi_check(void) {
     const eindir_abi_stamp_t stamp = eindir_core_abi_stamp();
+    eindir_abi_stamp_t probe;
+    const size_t expected_align = offsetof(struct objective_align_probe, obj);
+    uint32_t minor;
+
     if (strcmp(eindir_core_abi_family(), "eindir.objective") != 0 ||
-        stamp.abi_major != 1 || stamp.objective_layout != 3 ||
-        stamp.objective_size == 0 || stamp.objective_align == 0 ||
-        stamp.dlpack_major != 1 ||
+        stamp.abi_major != EINDIR_ABI_MAJOR ||
+        stamp.abi_minor != EINDIR_ABI_MINOR ||
+        stamp.objective_layout != EINDIR_OBJECTIVE_LAYOUT ||
+        stamp.objective_size != sizeof(struct eindir_objective_t) ||
+        stamp.objective_align != expected_align ||
+        stamp.dlpack_major != EINDIR_DLPACK_MAJOR ||
+        stamp.dlpack_minor != EINDIR_DLPACK_MINOR ||
+        stamp.features != EINDIR_ABI_FEATURES ||
         eindir_core_abi_compatible(&stamp) != 1) {
-        return 1;
+        return fail("runtime ABI stamp disagrees with header constants or layout");
     }
+
+    if (eindir_core_abi_compatible(NULL) != 0) {
+        return fail("NULL ABI stamp was accepted");
+    }
+
+    /* Additive minor revisions up to EINDIR_ABI_MINOR must be compatible. */
+    for (minor = 0; minor <= stamp.abi_minor; ++minor) {
+        probe = stamp;
+        probe.abi_minor = minor;
+        if (eindir_core_abi_compatible(&probe) != 1) {
+            return fail("compatible additive ABI minor was rejected");
+        }
+    }
+
+    /* Required feature subsets must be accepted. */
+    probe = stamp;
+    probe.features = 0;
+    if (eindir_core_abi_compatible(&probe) != 1) {
+        return fail("zero feature bitset was rejected");
+    }
+    probe.features = EINDIR_ABI_FEATURE_GRADIENT;
+    if (eindir_core_abi_compatible(&probe) != 1) {
+        return fail("gradient feature subset was rejected");
+    }
+    probe.features = EINDIR_ABI_FEATURE_GRADIENT | EINDIR_ABI_FEATURE_BATCH;
+    if (eindir_core_abi_compatible(&probe) != 1) {
+        return fail("gradient|batch feature subset was rejected");
+    }
+
+    /* Incompatible majors, newer minors, layout/size/align, DLPack, and unknown features must be rejected. */
+    probe = stamp;
+    probe.abi_major = stamp.abi_major + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("incompatible ABI major was accepted");
+    }
+    probe = stamp;
+    probe.abi_minor = stamp.abi_minor + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("unsupported future ABI minor was accepted");
+    }
+    probe = stamp;
+    probe.objective_layout = stamp.objective_layout + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("mismatched objective_layout was accepted");
+    }
+    probe = stamp;
+    probe.objective_size = stamp.objective_size + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("mismatched objective_size was accepted");
+    }
+    probe = stamp;
+    probe.objective_align = stamp.objective_align * 2;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("mismatched objective_align was accepted");
+    }
+    probe = stamp;
+    probe.dlpack_major = stamp.dlpack_major + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("incompatible DLPack major was accepted");
+    }
+    probe = stamp;
+    probe.dlpack_minor = stamp.dlpack_minor + 1;
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("unsupported future DLPack minor was accepted");
+    }
+    probe = stamp;
+    probe.features = stamp.features | (UINT64_C(1) << 60);
+    if (eindir_core_abi_compatible(&probe) != 0) {
+        return fail("unknown ABI feature bit was accepted");
+    }
+
     printf("%s abi=%u.%u layout=%u dlpack=%u.%u features=%llu\n",
            eindir_core_version(), stamp.abi_major, stamp.abi_minor,
            stamp.objective_layout, stamp.dlpack_major, stamp.dlpack_minor,
