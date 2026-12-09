@@ -6,6 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.8.0](https://github.com/HaoZeke/eindir/tree/v0.8.0) - 2026-12-08
+
+### Added
+
+- Citation metadata and the Zenodo concept DOI are recorded in ``.zenodo.json`` and ``CITATION.cff`` at the repository root. ([#8](https://github.com/HaoZeke/eindir/issues/8))
+- Fallible objectives and gradients, additively.
+  ``TryObjective``, ``TryGradient`` and ``TryDifferentiableObjective`` have ``try_eval``, ``try_grad`` and ``try_value_and_gradient`` and an associated error type that a driver returns unchanged.
+  Every ``Objective``, ``Gradient`` and ``DifferentiableObjective`` is also the matching ``Try*`` trait through a blanket impl, with ``Error = core::convert::Infallible``.
+  ``NanOnError`` and ``PanicOnError`` adapt back to the infallible traits, and ``TryOracle``, ``TryFiniteDiffGradient`` and ``try_eval_batch_parallel`` build and evaluate fallible objectives.
+  The ``capi`` feature adds ``eindir_try_objective_t`` with callbacks that return an ``int32_t`` status and write a message, ``eindir_try_objective_eval`` and ``_grad``, and the Rust ``EindirTryObjectiveWrapper`` with ``CallbackError``.
+  ``eindir_objective_t``, its callbacks and its layout are unchanged.
+  ``eindir_core_abi_stamp()`` reports ABI minor 2 and the feature bit ``EINDIR_ABI_FEATURE_TRY_CALLBACKS``.
+  The design note is the Fallible objectives page of the manual.
+- Task guides under ``skills/`` in the ``SKILL.md`` format: ``eindir-python`` for the Python package and the calls that fail, ``eindir-rust`` for objectives, gradients, the generalized Langevin equation thermostat and surrogates, ``eindir-c-abi`` for building against eindir and writing objectives in C and C++, and ``eindir-contributing`` for preparing a change.
+  Each comes with scripts that run what it describes, and ``scripts/skills/run_skills.py`` checks and runs them all.
+- The README has a quick start in Python and in Rust, with the output of each, and links to the manual, ``llms.txt``, ``llms-full.txt``, ``AGENTS.md`` and the skills.
+  ``context7.json`` keeps fragments, tests and build files out of the Context7 index.
+  It also lists the usage rules that are easy to get wrong.
+- The documentation site serves ``llms.txt`` and ``llms-full.txt`` at its root.
+- ``AGENTS.md`` gathers the build, test and docs commands as CI runs them, and the common tasks.
+  It also lists the mistakes that are easy to make with the Python package, the crate and the C library, each checked against the code.
+- ``llms.txt`` and ``llms-full.txt`` at the repository root, written from the manual, ``AGENTS.md`` and the skills by ``scripts/llms/build_llms.py``: an index of the pages in the llmstxt.org layout, and every page as Markdown in one file.
+  The generator refuses to copy an absolute temp or home path into them.
+
+### Developer
+
+- CI and the release workflow run macOS jobs on ``macos-15``.
+  The ``macos-14`` runner image is retired, and jobs that asked for it were cancelled without a runner.
+- Removed ``myst-parser`` from Sphinx documentation configuration and updated GitHub Actions artifact pins.
+- The Skills workflow checks that ``llms.txt`` and ``llms-full.txt`` match the manual, tests their generator, and runs every skill's examples and scripts against the checkout, so a guide that stops matching the code fails CI.
+
+### Changed
+
+- ``PanicOnError::value_and_gradient`` now panics with ``"value and gradient evaluation failed"`` instead of ``"objective evaluation failed"``, distinguishing gradient and fused failures from ``PanicOnError::eval``.
+  Fallible C callback messages are now decoded losslessly into valid UTF-8 strings across ``CallbackError``, ``eindir_last_error()``, and ``message_out`` by doubling backslashes and escaping invalid UTF-8 bytes as lowercase ``\xhh`` sequences.
+  Fixed four ``rustdoc`` link warnings on ``eindir_objective_t``, ``eindir_objective_bounds_low``, and ``eindir_objective_bounds_high``.
+
+### Fixed
+
+- The Bindings list on the Architecture page renders as a list again.
+  Its three entries had been exported as section headings.
+- The Installation page names the package's extras, ``plotter`` and ``testing``, instead of an ``RGPYCRUMBS_AUTO_DEPS`` variable that eindir never reads.
+  The Contributing page no longer points at a ``benches/`` directory, and it says that CI tests through pip and maturin instead of pixi.
+- The README's development section gives the cargo, maturin, pytest and pixi commands the repository uses, instead of ``pdm`` commands it has no configuration for.
+  Its compatibility contract says that ``eindir_objective_descriptor_compatible`` requires ``schema_id`` to be set and equal on both sides.
+- The contributing notes list ``rel`` with the other types ``cog.toml`` adds.
+  They describe the checks and the version files, and they do not record the result of a particular commit.
+- Truncating a fallible callback message to fit ``message_out`` no longer cuts a ``\xhh`` escape or a doubled backslash in half.
+  The cut falls before the first escape that does not fit, so the written message always ends on an escape boundary and can stop up to three bytes short of the buffer.
+
+
 ## [0.7.0](https://github.com/HaoZeke/eindir/tree/v0.7.0) - 2026-11-02
 
 ### Added
