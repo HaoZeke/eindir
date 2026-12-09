@@ -8,7 +8,6 @@ html_logo = "../../branding/logo/eindir_logo.png"
 
 # -- General configuration ---------------------------------------------------
 extensions = [
-    "myst_parser",
     "sphinx.ext.autodoc",
     "sphinx.ext.intersphinx",
     "sphinx_sitemap",

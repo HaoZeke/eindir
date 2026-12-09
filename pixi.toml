@@ -53,7 +53,6 @@ pandoc = ">=3.1,<4"
 shibuya                    = ">=2026.1.9, <2027"
 sphinxcontrib-rust         = ">=1.0.0, <2"
 sphinx-rustdoc-postprocess = ">=0.1.0, <0.2"
-myst-parser                = ">=4.0.0, <5"
 sphinx-sitemap             = ">=2.7.0, <3"
 
 [feature.docs.tasks]
