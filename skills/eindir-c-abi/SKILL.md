@@ -18,7 +18,7 @@ cargo install cargo-c        # once
 cargo cinstall --release --prefix="$PREFIX" --libdir=lib
 ```
 
-This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.0.8.0` with the links `libeindir_core.so.0.8` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
+This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.0.8.1` with the links `libeindir_core.so.0.8` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
 cargo-c turns on the `capi` feature by itself.
 
 - A plain `cargo build --release` builds `libeindir_core.so` with no `eindir_` symbols at all.

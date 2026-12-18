@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.8.1](https://github.com/HaoZeke/eindir/tree/v0.8.1) - 2026-12-17
+
+### Added
+
+- ``examples/quickstart.rs`` evaluates a sphere on eight Halton starts. ``cargo run --example quickstart`` runs it.
+
+### Fixed
+
+- ``Bounds::new`` panics when ``low[i]`` exceeds ``high[i]``. The message now says ``at most``, which matches the check: a zero-width interval is accepted.
+- ``set_last_error`` builds the fallback C string with ``CString::from`` on a C literal, so an interior NUL in the caller message cannot panic a second time.
+
+### Developer
+
+- ``tools/check_links.py`` checks DOIs and http(s) links in the manual, changelog, and skills.
+
 ## [0.8.0](https://github.com/HaoZeke/eindir/tree/v0.8.0) - 2026-12-08
 
 ### Added

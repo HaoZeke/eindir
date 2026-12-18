@@ -152,7 +152,7 @@ thread_local! {
 pub fn set_last_error(msg: &str) {
     LAST_ERROR.with(|cell| {
         let c = CString::new(msg)
-            .unwrap_or_else(|_| CString::new("(error message contained interior NUL)").unwrap());
+            .unwrap_or_else(|_| CString::from(c"(error message contained interior NUL)"));
         *cell.borrow_mut() = c;
     });
 }

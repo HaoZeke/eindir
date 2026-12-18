@@ -29,14 +29,22 @@ where
     T: Float + SampleUniform + 'static,
     Uniform<T>: Distribution<T>,
 {
-    /// Constructs `Bounds` and asserts `low.len() == high.len()`.
+    /// Constructs the box `[low, high]` with membership tolerance `slack`.
+    ///
+    /// `low[i] == high[i]` is accepted. `slack` widens [`Bounds::contains`]
+    /// only; [`Bounds::clip`] and [`Bounds::mkpoint`] use the box without it.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `low` and `high` differ in length, when `slack` is
+    /// negative, and when `low[i]` exceeds `high[i]` for any `i`.
     pub fn new(low: Array1<T>, high: Array1<T>, slack: T) -> Self {
         let dims = low.len();
         assert_eq!(low.len(), high.len(), "low and high have different shapes");
         assert!(slack >= T::zero(), "slack must be non-negative");
         if let Some(index) = low.iter().zip(high.iter()).position(|(&lo, &hi)| lo > hi) {
             panic!(
-                "low[{index}] must be strictly less than high[{index}]: low must not exceed high in any coordinate"
+                "low[{index}] must be at most high[{index}]: low must not exceed high in any coordinate"
             );
         }
         Self {
