@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.9.0](https://github.com/HaoZeke/eindir/tree/v0.9.0) - 2026-12-20
+
+### Added
+
+- The ``autodiff`` feature re-exports ``num_dual::Dual64`` and ``DualNum`` and adds ``directional_derivative``.
+  A map ``R^n -> R^m`` written on that scalar dual number returns its value and the Jacobian-vector product along one seed.
+  An empty point, a non-finite input, or a non-finite output is ``Error::OutOfBounds``.
+  ``ForwardAd`` is unchanged and still differentiates a scalar field with one ``DualDVec64`` sweep.
+
+### Changed
+
+- Upgrade ``rgsafemath-core`` to 0.10.0 (raising MSRV to Rust 1.89) and route ``Ackley``, ``Rastrigin``, and ``Rosenbrock`` objective reductions through ``rgsafemath_core::eft::sum2`` for SIMD-accelerated compensated summation.
+
+
 ## [0.8.1](https://github.com/HaoZeke/eindir/tree/v0.8.1) - 2026-12-17
 
 ### Added
