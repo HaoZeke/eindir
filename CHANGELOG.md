@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Changed
 
-- Upgrade ``rgsafemath-core`` to 0.10.0 (raising MSRV to Rust 1.89) and route ``Ackley``, ``Rastrigin``, and ``Rosenbrock`` objective reductions through ``rgsafemath_core::eft::sum2`` for SIMD-accelerated compensated summation.
+- Add ``rgsafemath-core`` 0.10.1 (raising MSRV to Rust 1.89) and route ``Ackley``, ``Rastrigin``, and ``Rosenbrock`` objective evaluations through ``Sum2``, ``blue_norm2``, ``sinpi_certified``, ``exp_certified``, and ``expm1_certified`` for cancellation-free, SIMD-accelerated reductions.
 
 
 ## [0.8.1](https://github.com/HaoZeke/eindir/tree/v0.8.1) - 2026-12-17

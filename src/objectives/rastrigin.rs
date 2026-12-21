@@ -68,7 +68,10 @@ impl<const D: usize> Objective<f64> for Rastrigin<D> {
 impl<const D: usize> Gradient<f64> for Rastrigin<D> {
     fn grad(&self, x: ArrayView1<f64>) -> Array1<f64> {
         // grad_i = 2 x_i + 2 π A sin(2 π x_i); sinpi_certified gives exact 0 at integers.
-        x.mapv(|xi| 2.0 * xi + 2.0 * std::f64::consts::PI * Self::A * rgsafemath_core::sinpi_certified(2.0 * xi))
+        x.mapv(|xi| {
+            2.0 * xi
+                + 2.0 * std::f64::consts::PI * Self::A * rgsafemath_core::sinpi_certified(2.0 * xi)
+        })
     }
     fn dim(&self) -> usize {
         D
