@@ -129,14 +129,15 @@ Its minimum is about -39.166 per coordinate, at -2.9035 in each.
   A strided view such as `a[:, 0]` raises TypeError ("The given array is not contiguous").
   Use `np.ascontiguousarray(x, dtype=np.float64)`.
   `eindir.low_discrepancy_points` converts lists for you.
-- `_core.Bounds` with any `low[i] > high[i]`, and `Bounds.clip` with a point of the wrong length, raise `pyo3_runtime.PanicException`.
-  It derives from BaseException, so `except Exception` does not catch it, and Rust prints the panic to stderr first.
-  Check the inputs before the call.
+- `_core.Bounds` with any `low[i] > high[i]` or a bound that is not finite, and `Bounds.clip` with a point of the wrong length, raise ValueError.
   `_core.low_discrepancy_points` raises ValueError for the same inverted bounds.
-- eindir 0.5.1 from PyPI predates those checks, which came in 0.6.0.
+- Those errors are ValueErrors from 0.8.0 on.
+  0.6 and 0.7 accept an infinite bound, and raise `pyo3_runtime.PanicException` for the other two.
+  It derives from BaseException, so `except Exception` does not catch it, and Rust prints the panic to stderr first.
+- eindir 0.5.1 from PyPI checks neither.
   Its `Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
   A short point is judged or clipped on those alone, and a long one raises PanicException with `ndarray: index out of bounds`.
-  Read `_core.__version__` before relying on either behaviour.
+  Read `_core.__version__` before relying on any of this.
 - Nothing checks lengths on evaluation: `obj.eval` of a 3-vector on a 2-D objective calls your function anyway, and from 0.6.0 `bounds.contains` of a wrong-length point returns False.
 - `obj.grad` without `grad_fn` raises ValueError.
   Python has no finite-difference fallback, so pass a gradient or difference it yourself.

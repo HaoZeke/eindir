@@ -48,20 +48,17 @@ def check(label, fn, raises=None, value=None, base_exception_only=False):
 
 check("Bounds from lists", lambda: _core.Bounds([-1.0], [1.0]), raises="TypeError")
 check("Bounds from an int array", lambda: _core.Bounds(np.array([-1]), np.array([1])), raises="TypeError")
-# Bounds checks its arguments from 0.6.0 on.
-if tuple(int(p) for p in _core.__version__.split(".")[:2]) >= (0, 6):
-    check(
-        "Bounds with low > high",
-        lambda: _core.Bounds(np.array([1.0]), np.array([0.0])),
-        raises="PanicException",
-        base_exception_only=True,
-    )
-    check(
-        "Bounds.clip with the wrong length",
-        lambda: bounds.clip(np.array([0.0])),
-        raises="PanicException",
-        base_exception_only=True,
-    )
+# Bounds checks its arguments from 0.6.0 on, and a failed check is a
+# ValueError instead of a panic from 0.8.0 on.
+version = tuple(int(p) for p in _core.__version__.split(".")[:2])
+if version >= (0, 6):
+    if version >= (0, 8):
+        rejected = {"raises": "ValueError"}
+        check("Bounds with an infinite bound", lambda: _core.Bounds(np.array([0.0]), np.array([np.inf])), **rejected)
+    else:
+        rejected = {"raises": "PanicException", "base_exception_only": True}
+    check("Bounds with low > high", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])), **rejected)
+    check("Bounds.clip with the wrong length", lambda: bounds.clip(np.array([0.0])), **rejected)
     check("Bounds.contains with the wrong length", lambda: bounds.contains(np.array([0.0])), value=lambda r: r is False)
 else:
     check("Bounds with low > high, before 0.6", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])))
