@@ -61,11 +61,11 @@ asset = [{ from = "include/eindir-core.hpp", to = "." }]
 [package.metadata.eindir.abi]
 family = "eindir.objective"
 major = 1
-minor = 2
+minor = 3
 objective_layout = 3
 dlpack_major = 1
 dlpack_minor = 0
-features = ["gradient", "batch", "try_callbacks"]
+features = ["gradient", "batch", "try_callbacks", "device_tensors"]
 
 [profile.dist]
 inherits = "release"

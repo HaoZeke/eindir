@@ -37,7 +37,8 @@ static struct DLManagedTensorVersioned vector(double *data, int64_t *shape) {
     return t;
 }
 
-/* eindir hands x to the callbacks unchecked, so they check it. */
+/* eindir_objective_eval and _grad check x first. The Rust wrappers do not
+ * check its length, so the callbacks do. */
 static int is_f64_vector(const struct DLManagedTensorVersioned *t, int64_t n) {
     const DLTensor *x = &t->dl_tensor;
     return x->data != NULL && x->ndim == 1 && x->shape[0] == n &&
@@ -68,6 +69,10 @@ static enum eindir_status_t sphere_eval(void *user_data,
         return EINDIR_INVALID_PARAMETER;
     }
     xs = elements(x);
+    if (xs[0] > 10.0) {
+        eindir_set_last_error("sphere_eval: x[0] is above 10");
+        return EINDIR_INTERNAL_ERROR;
+    }
     for (i = 0; i < DIM; ++i) {
         sum += (xs[i] - s->centre[i]) * (xs[i] - s->centre[i]);
     }
@@ -223,11 +228,13 @@ int main(void) {
     CHECK(eindir_objective_eval(NULL, &x_t, &f) == EINDIR_INVALID_PARAMETER,
           "NULL objective");
     printf("NULL objective: %s\n", eindir_last_error());
-    snprintf(message, sizeof message, "%s", eindir_last_error());
     CHECK(eindir_objective_eval(obj, &pair_t, &f) == EINDIR_INVALID_PARAMETER,
-          "the callback refuses a 2-vector");
-    CHECK(strcmp(eindir_last_error(), message) == 0,
-          "a failing callback leaves the last error in place");
+          "a point of the wrong length is refused");
+    printf("wrong point length: %s\n", eindir_last_error());
+    CHECK(eindir_objective_eval(obj, &far_t, &f) == EINDIR_INTERNAL_ERROR &&
+              strcmp(eindir_last_error(), "sphere_eval: x[0] is above 10") == 0,
+          "a callback sets the last error");
+    printf("failing callback: %s\n", eindir_last_error());
 
     plain = eindir_objective_new(DIM, &low_t, &high_t, sphere_eval, NULL,
                                  &plain_ctx, NULL);

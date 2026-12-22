@@ -310,11 +310,98 @@ static int bounds_checks(void) {
     return 0;
 }
 
+/* Memory that the host cannot read: a tensor on the device carries a slot
+ * number as data. */
+static double device_memory[3][2];
+
+static double *in_slot(const struct DLManagedTensorVersioned *x) {
+    return device_memory[(uintptr_t)x->dl_tensor.data];
+}
+
+static enum eindir_status_t device_eval(void *user_data,
+                                        const struct DLManagedTensorVersioned *x,
+                                        double *value_out) {
+    const double *point = in_slot(x);
+    (void)user_data;
+    if (point[0] < 0.0) {
+        eindir_set_last_error("device_eval: negative coordinate");
+        return EINDIR_INTERNAL_ERROR;
+    }
+    *value_out = point[0] * point[0] + point[1] * point[1];
+    return EINDIR_SUCCESS;
+}
+
+static enum eindir_status_t device_grad(void *user_data,
+                                        const struct DLManagedTensorVersioned *x,
+                                        struct DLManagedTensorVersioned *grad_out) {
+    (void)user_data;
+    in_slot(grad_out)[0] = 2.0 * in_slot(x)[0];
+    in_slot(grad_out)[1] = 2.0 * in_slot(x)[1];
+    return EINDIR_SUCCESS;
+}
+
+static struct DLManagedTensorVersioned device_vector(uintptr_t slot,
+                                                     int64_t *shape) {
+    return make_tensor((void *)slot, shape, NULL, kDLCUDA, kDLFloat, 64, 1, 0);
+}
+
+static int device_checks(void) {
+    double low[2] = {-5.0, -5.0};
+    double high[2] = {5.0, 5.0};
+    double host[2] = {3.0, 4.0};
+    double value = 0.0;
+    int64_t shape = 2;
+    struct DLManagedTensorVersioned x;
+    struct DLManagedTensorVersioned grad;
+    eindir_objective_descriptor_t descriptor;
+    struct eindir_objective_t objective;
+
+    memset(&descriptor, 0, sizeof descriptor);
+    descriptor.tensor_device_type = kDLCUDA;
+    objective.dim = 2;
+    objective.low = low;
+    objective.high = high;
+    objective.eval_fn = device_eval;
+    objective.grad_fn = device_grad;
+    objective.user_data = NULL;
+    objective.free_fn = NULL;
+    objective.descriptor = &descriptor;
+
+    device_memory[1][0] = 3.0;
+    device_memory[1][1] = 4.0;
+    x = device_vector(1, &shape);
+    grad = device_vector(2, &shape);
+    if (eindir_objective_eval(&objective, &x, &value) != EINDIR_SUCCESS ||
+        value != 25.0) {
+        return fail("value of a point on the device");
+    }
+    if (eindir_objective_grad(&objective, &x, &grad) != EINDIR_SUCCESS ||
+        device_memory[2][0] != 6.0 || device_memory[2][1] != 8.0) {
+        return fail("gradient of a point on the device");
+    }
+
+    device_memory[1][0] = -3.0;
+    if (eindir_objective_eval(&objective, &x, &value) != EINDIR_INTERNAL_ERROR ||
+        strcmp(eindir_last_error(), "device_eval: negative coordinate") != 0) {
+        return fail("the message of a callback did not reach the caller");
+    }
+
+    x = f64_vector(host, &shape);
+    if (eindir_objective_eval(&objective, &x, &value) != EINDIR_INVALID_PARAMETER ||
+        strstr(eindir_last_error(), "must be kDLCUDA, got CPU") == NULL) {
+        return fail("a host tensor reached the callback for a device");
+    }
+    return 0;
+}
+
 int main(void) {
     if (abi_check() != 0) {
         return 1;
     }
     if (bounds_checks() != 0) {
+        return 1;
+    }
+    if (device_checks() != 0) {
         return 1;
     }
     return 0;

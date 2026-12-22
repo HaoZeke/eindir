@@ -5,7 +5,7 @@
 #error "eindir-core.h must be checked against DLPack 1.x headers"
 #endif
 
-#if EINDIR_ABI_MAJOR != 1 || EINDIR_ABI_MINOR != 2 || EINDIR_OBJECTIVE_LAYOUT != 3 || \
+#if EINDIR_ABI_MAJOR != 1 || EINDIR_ABI_MINOR != 3 || EINDIR_OBJECTIVE_LAYOUT != 3 || \
     EINDIR_DLPACK_MAJOR != 1 || EINDIR_DLPACK_MINOR != 0
 #error "eindir-core.h ABI stamp constants drifted from the published contract"
 #endif
