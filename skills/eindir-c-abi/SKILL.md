@@ -105,7 +105,7 @@ A callback that fails sets the message for its caller and returns a status:
 - Nothing checks `eval_fn`, which must not be NULL.
   `grad_fn` may be NULL: then `eindir_objective_has_grad` returns 0 and `eindir_objective_grad` returns `EINDIR_INVALID_PARAMETER` with "no gradient callback".
 - Rust drivers see a C objective through `EindirObjectiveWrapper` in `src/ffi.rs`.
-  It turns a failed value callback into NaN, returns zeros when there is no gradient callback, and ignores the status of the gradient callback.
+  It turns a failed callback into NaN, and returns zeros when there is no gradient callback.
 
 ## Callbacks that can say why they failed
 

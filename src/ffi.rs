@@ -1064,9 +1064,9 @@ use ndarray::{Array1, ArrayView1};
 
 /// Rust-side view over a C objective, implementing Objective/Gradient.
 ///
-/// Every call to an objective that takes tensors on another device than the CPU
-/// is NaN, because the traits pass host arrays; [`eindir_last_error`] then
-/// names the device.
+/// A failed callback is NaN. So is every call to an objective that takes
+/// tensors on another device than the CPU, because the traits pass host arrays;
+/// [`eindir_last_error`] then names the device.
 pub struct EindirObjectiveWrapper<'a> {
     obj: &'a eindir_objective_t,
     bounds: Bounds<f64>,
@@ -1146,10 +1146,13 @@ impl Gradient<f64> for EindirObjectiveWrapper<'_> {
         let mut grad_data = vec![0.0f64; self.obj.dim];
         let grad_tensor = unsafe { create_borrowed_f64_1d(grad_data.as_mut_ptr(), self.obj.dim) };
 
-        let _status = unsafe { grad_fn(self.obj.user_data, x_tensor, grad_tensor) };
+        let status = unsafe { grad_fn(self.obj.user_data, x_tensor, grad_tensor) };
         unsafe {
             tensor_free(x_tensor);
             tensor_free(grad_tensor);
+        }
+        if status != eindir_status_t::EINDIR_SUCCESS {
+            return Array1::from_elem(self.obj.dim, f64::NAN);
         }
         Array1::from_vec(grad_data)
     }
@@ -2267,6 +2270,27 @@ mod tests {
                 assert_eq!(view.eval(ndarray::array![3.0, -4.0].view()), 25.0);
             },
         );
+    }
+
+    #[test]
+    fn a_failed_gradient_callback_is_nan_in_rust() {
+        unsafe extern "C" fn fails(
+            _memory: *mut c_void,
+            _x: *const DLManagedTensorVersioned,
+            _grad_out: *mut DLManagedTensorVersioned,
+        ) -> eindir_status_t {
+            eindir_status_t::EINDIR_INTERNAL_ERROR
+        }
+        with_far_objective(None, |objective, _| {
+            let objective = eindir_objective_t {
+                grad_fn: Some(fails),
+                ..unsafe { std::ptr::read(objective) }
+            };
+            let view = unsafe { EindirObjectiveWrapper::new(&objective) };
+            let gradient = view.grad(ndarray::array![3.0, -4.0].view());
+            assert_eq!(gradient.len(), 2);
+            assert!(gradient.iter().all(|g| g.is_nan()), "{gradient}");
+        });
     }
 
     fn eval(
