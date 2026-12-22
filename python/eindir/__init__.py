@@ -16,6 +16,7 @@ from eindir.core.array_api import (
 from eindir.core.components import FPair, NumLimit, ObjectiveFunction
 from eindir.core.exceptions import OutOfBounds
 from eindir.core.tvm_ffi import (
+    TvmFfiObjective,
     TvmFfiTensorMetadata,
     tvm_ffi_tensor,
     tvm_ffi_tensor_metadata,
@@ -38,6 +39,7 @@ __all__ = [
     "NumLimit",
     "ObjectiveFunction",
     "OutOfBounds",
+    "TvmFfiObjective",
     "TvmFfiTensorMetadata",
     "array_device",
     "array_namespace",

@@ -38,6 +38,7 @@ The drift and covariance machinery provide reusable coloured-noise moves for obj
 These give downstream optimisers cheap structure without replacing the authoritative objective.
 - *Python / C / C++ ABI* :: Mixed maturin layout for Python, cargo-c for C, hand-written C++ headers.
 Full interop with array API, DLPack, TVM-FFI in downstream (anneal).
+A point in device memory reaches a C callback or a tvm-ffi function as it is, without a copy.
 - *Reuse with anneal* :: The same primitives power the typed SA algebra, Bayesian pilot/mixer, GLE-Langevin driver, QMC polish, device/ensemble backends, and surrogate independence proposals.
 
 See the [[file:architecture.org][architecture]] page for the crate layout and the [[file:explanation/primitives.org][primitives]] explanation for the trait design.

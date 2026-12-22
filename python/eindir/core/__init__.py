@@ -10,6 +10,7 @@ from eindir.core.array_api import (
     to_reference,
 )
 from eindir.core.tvm_ffi import (
+    TvmFfiObjective,
     TvmFfiTensorMetadata,
     tvm_ffi_tensor,
     tvm_ffi_tensor_metadata,
@@ -17,6 +18,7 @@ from eindir.core.tvm_ffi import (
 
 __all__ = [
     "ArrayPlacement",
+    "TvmFfiObjective",
     "TvmFfiTensorMetadata",
     "array_device",
     "array_namespace",
