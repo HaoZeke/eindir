@@ -48,8 +48,6 @@ pub mod py_objective;
 pub mod python;
 /// Dimension-collapse and Chebyshev surrogate `Obj`-transforms.
 pub mod reduced;
-/// Shared algebra-facing type definitions.
-pub mod types;
 
 pub use additive::AdditiveSurrogate;
 #[cfg(feature = "autodiff")]
