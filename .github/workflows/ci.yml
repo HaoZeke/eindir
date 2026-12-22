@@ -284,3 +284,21 @@ jobs:
             --track-origins=yes \
             --error-exitcode=1 \
             ./ffi_smoke
+
+      # The wheel has the headers, with their own DLPack, and the library.
+      - name: Build and run tvm_ffi_objective against installed lib
+        run: |
+          set -euxo pipefail
+          python3 -m venv tvm-ffi
+          tvm-ffi/bin/pip install "apache-tvm-ffi==0.1.16"
+          TVM_LIBDIR="$(tvm-ffi/bin/tvm-ffi-config --libdir)"
+          # shellcheck disable=SC2086
+          c++ -std=c++17 -Wall -Wextra -Werror \
+             -isystem "$(tvm-ffi/bin/tvm-ffi-config --includedir)" \
+             ${{ steps.pcfg.outputs.cflags }} \
+             tests/tvm_ffi_objective.cpp \
+             -Wl,-rpath,${{ steps.pcfg.outputs.libdir }} \
+             ${{ steps.pcfg.outputs.libs }} \
+             -Wl,-rpath,"$TVM_LIBDIR" -L"$TVM_LIBDIR" -ltvm_ffi \
+             -o tvm_ffi_objective
+          ./tvm_ffi_objective

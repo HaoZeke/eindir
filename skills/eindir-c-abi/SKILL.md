@@ -18,7 +18,7 @@ cargo install cargo-c        # once
 cargo cinstall --release --prefix="$PREFIX" --libdir=lib
 ```
 
-This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.0.8.1` with the links `libeindir_core.so.0.8` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
+This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `include/eindir-tvm-ffi.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.0.8.1` with the links `libeindir_core.so.0.8` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
 cargo-c turns on the `capi` feature by itself.
 
 - A plain `cargo build --release` builds `libeindir_core.so` with no `eindir_` symbols at all.
@@ -163,6 +163,8 @@ Zero, or no descriptor, means the CPU.
 - The value, the bounds and the `eindir_try_objective_t` callbacks stay on the CPU.
 - Rust drivers pass host arrays, so `EindirObjectiveWrapper` returns NaN for an objective that takes only tensors on another device.
 - `tests/ffi_smoke.c` has an objective on a device in `device_checks`.
+- `eindir-tvm-ffi.hpp` makes an objective from tvm-ffi functions, one for each device type.
+  `tests/tvm_ffi_objective.cpp` uses it, and the bindings page of the manual has a compile line.
 
 ## Ownership
 
@@ -238,6 +240,7 @@ A mismatch sets the message "eindir objective semantic descriptor mismatch" with
 ## C++
 
 `eindir-core.hpp` includes the C header and adds `eindir::version()`, nothing more.
+`eindir-tvm-ffi.hpp` adds `eindir::tvm_ffi_objective()` and needs the headers of tvm-ffi.
 Own handles with `std::unique_ptr`, and hand the context over only once `eindir_objective_new` has succeeded:
 
 ```cpp

@@ -19,7 +19,7 @@ The generated header is plain C with global declarations and compiles as both C 
 Tensor arguments use =struct DLManagedTensorVersioned= as declared by =dlpack/dlpack.h=.
 All C ABI entry points validate that tensor arguments are 1-D contiguous =float64= CPU vectors (=kDLCPU=, =kDLFloat=, 64 bits, 1 lane, =strides= NULL or 1, aligned non-overflowing =data + byte_offset=); bounds constructors additionally require finite values with =low[i] <= high[i]=.
 Only the points and gradients of an objective may be on another device (see "Objectives on a device" below).
-A hand-written companion header =eindir-core.hpp= adds C++ helpers in =namespace eindir=.
+Two hand-written companion headers add C++ helpers in =namespace eindir=: =eindir-core.hpp=, and =eindir-tvm-ffi.hpp= for objectives made of tvm-ffi functions.
 
 * Objectives on a device
 
@@ -46,6 +46,41 @@ Off the CPU, eindir checks the dtype, the shape and the strides of a tensor, but
 - Rust drivers pass host arrays.
   =EindirObjectiveWrapper= returns NaN for an objective that takes tensors on another device only.
 - =eindir_try_objective_t= has no descriptor, and takes CPU tensors only.
+
+** Functions from tvm-ffi
+
+[[https://github.com/apache/tvm-ffi][tvm-ffi]] lets libraries call each other's functions with DLPack tensors.
+A library registers its kernels under global names, and a caller needs no header of that library.
+=eindir-tvm-ffi.hpp= makes an objective from such functions, one for each device type, and picks the function by the device of the point:
+
+#+BEGIN_SRC cpp
+#include <eindir-tvm-ffi.hpp>
+
+eindir_objective_t* make_objective(std::size_t dim,
+                                   const DLManagedTensorVersioned* low,
+                                   const DLManagedTensorVersioned* high,
+                                   const eindir_objective_descriptor_t& units) {
+    using tvm::ffi::Function;
+    return eindir::tvm_ffi_objective(
+        dim, low, high,
+        {{kDLCPU, Function::GetGlobalRequired("mylib.energy.cpu")},
+         {kDLCUDA, Function::GetGlobalRequired("mylib.energy.cuda")}},
+        {{kDLCPU, Function::GetGlobalRequired("mylib.gradient.cpu")},
+         {kDLCUDA, Function::GetGlobalRequired("mylib.gradient.cuda")}},
+        units);
+}
+#+END_SRC
+
+An energy function takes a =DLTensor*= and returns a number.
+A gradient function takes the point and =grad_out=, and writes into the second.
+An exception becomes =EINDIR_INTERNAL_ERROR=, with its text in =eindir_last_error()=.
+Only the program that includes this header links tvm-ffi, whose headers and library are in the Python package =apache-tvm-ffi=:
+
+#+BEGIN_SRC bash
+pip install apache-tvm-ffi
+c++ -shared -fPIC $(tvm-ffi-config --cxxflags) $(pkg-config --cflags eindir-core) objective.cpp \
+  $(pkg-config --libs eindir-core) $(tvm-ffi-config --ldflags) $(tvm-ffi-config --libs) -o libobjective.so
+#+END_SRC
 
 * Build-system glue
 

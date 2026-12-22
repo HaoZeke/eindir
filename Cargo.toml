@@ -56,7 +56,10 @@ description = "ND objective function and sampling primitives"
 name = "eindir_core"
 
 [package.metadata.capi.install.include]
-asset = [{ from = "include/eindir-core.hpp", to = "." }]
+asset = [
+    { from = "include/eindir-core.hpp", to = "." },
+    { from = "include/eindir-tvm-ffi.hpp", to = "." },
+]
 
 [package.metadata.eindir.abi]
 family = "eindir.objective"

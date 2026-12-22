@@ -36,7 +36,7 @@ BAB integrator, stationary reseed, exact small-matrix exp + LDL^T sqrt.
 The drift and covariance machinery provide reusable coloured-noise moves for objectives whose curvature spans separated time scales.
 - *Surrogates* :: Additive (rank-1 separable Chebyshev) and total-degree Chebyshev surrogates, ReducedObjective (active subspace + surrogate).
 These give downstream optimisers cheap structure without replacing the authoritative objective.
-- *Python / C / C++ ABI* :: Mixed maturin layout for Python, cargo-c for C, hand-written C++ header.
+- *Python / C / C++ ABI* :: Mixed maturin layout for Python, cargo-c for C, hand-written C++ headers.
 Full interop with array API, DLPack, TVM-FFI in downstream (anneal).
 - *Reuse with anneal* :: The same primitives power the typed SA algebra, Bayesian pilot/mixer, GLE-Langevin driver, QMC polish, device/ensemble backends, and surrogate independence proposals.
 
