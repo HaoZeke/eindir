@@ -137,3 +137,33 @@ fn eval_batch_parallel_matches_serial_rastrigin() {
     let tiny = Array2::<f64>::zeros((0, 8));
     assert_eq!(eval_batch_parallel(&obj, tiny.view()).len(), 0);
 }
+
+/// Far outside the domain a square overflows. The value is then `+inf`, so a
+/// comparison still ranks the point behind every finite one. A NaN coordinate is
+/// not hidden.
+#[test]
+fn overflowing_objectives_are_infinite_and_nan_stays_nan() {
+    for x in [1e155, -1e155, 1e200, f64::MAX] {
+        let point = Array1::from_elem(3, x);
+        assert_eq!(
+            Rastrigin::<3>::new().eval(point.view()),
+            f64::INFINITY,
+            "Rastrigin at {x:e}"
+        );
+        assert_eq!(
+            Rosenbrock::<3>::new().eval(point.view()),
+            f64::INFINITY,
+            "Rosenbrock at {x:e}"
+        );
+        assert!(
+            Ackley::<3>::new().eval(point.view()).is_finite(),
+            "Ackley at {x:e}"
+        );
+    }
+
+    let mut point = Array1::from_elem(3, 0.5);
+    point[1] = f64::NAN;
+    assert!(Rastrigin::<3>::new().eval(point.view()).is_nan());
+    assert!(Rosenbrock::<3>::new().eval(point.view()).is_nan());
+    assert!(Ackley::<3>::new().eval(point.view()).is_nan());
+}

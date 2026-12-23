@@ -50,7 +50,7 @@ impl<const D: usize> Objective<f64> for Rosenbrock<D> {
             acc.add(100.0 * valley * valley);
             acc.add_prod(d1, d1);
         }
-        acc.value()
+        super::nonnegative_total(&acc)
     }
 
     fn global_min(&self) -> Option<&FPair<f64>> {

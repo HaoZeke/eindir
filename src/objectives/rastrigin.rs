@@ -54,7 +54,7 @@ impl<const D: usize> Objective<f64> for Rastrigin<D> {
             acc.add_prod(xi, xi);
             acc.add(2.0 * Self::A * sp * sp);
         }
-        acc.value()
+        super::nonnegative_total(&acc)
     }
 
     fn global_min(&self) -> Option<&FPair<f64>> {
