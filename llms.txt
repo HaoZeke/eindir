@@ -40,7 +40,7 @@ That skill and the three others under `skills/` give worked examples of common t
 - [Rust API Reference](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/rust-api.org): The entry page of the Rust API reference that Sphinx generates from the doc comments of the crate.
 - [Glossary](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/glossary.org): One-line definitions of Objective, low_discrepancy_points, GLE, AdditiveSurrogate, ReducedObjective and optimal_sampling_drift.
 - [API Primitives (Python)](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/api-primitives.org): A list of core symbol names. Of these only `low_discrepancy_points` (in `eindir`) and `Bounds` (in `eindir._core`) exist in Python, and the rest are Rust items.
-- [Bindings](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindings.org): Describes how the Python wheel, the C library with its header and pkg-config file, and the C++ helper header are built, with Meson and CMake snippets for consumers.
+- [Bindings](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindings.org): Describes how the Python wheel, the C library with its header and pkg-config file, and the C++ helper headers are built, with Meson and CMake snippets for consumers, and how an objective takes points in device memory from C, C++ and Python.
 - [Contributing](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/contributing.org): Setup, commit types, towncrier fragments, the single version source in Cargo.toml and how to bump it, style and tests.
 
 ## Development

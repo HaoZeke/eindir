@@ -4,7 +4,8 @@
 
 Prints one line per name and exits non-zero when the installed package
 disagrees with the table in SKILL.md. When it does, update that table,
-the pitfalls in AGENTS.md and the Python note in scripts/llms/llms.toml.
+the pitfalls in the contributor guide and the Python note in
+scripts/llms/llms.toml.
 """
 
 import sys
@@ -23,6 +24,7 @@ EXPECTED = {
     "array_namespace": {"eindir"},
     "dlpack_device": {"eindir"},
     "tvm_ffi_tensor": {"eindir"},
+    "TvmFfiObjective": {"eindir"},
     "Bounds": {"eindir._core"},
     "PyObjective": {"eindir._core"},
     "shifted_low_discrepancy_points": {"eindir._core"},
@@ -56,5 +58,5 @@ for name, places in EXPECTED.items():
     print(f"{status:8} {name}: {', '.join(sorted(found)) or 'Rust only'}")
 
 if changed:
-    print(f"{changed} name(s) moved; update SKILL.md, AGENTS.md and scripts/llms/llms.toml")
+    print(f"{changed} name(s) moved; update SKILL.md, the contributor guide and scripts/llms/llms.toml")
     sys.exit(1)

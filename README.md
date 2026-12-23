@@ -94,7 +94,7 @@ The tests as CI runs them, with the Python steps in a virtualenv:
 
 ``` sh
 cargo test --all-features
-python -m pip install "maturin>=1.5,<2" pytest numpy
+python -m pip install "maturin>=1.5,<2" pytest numpy apache-tvm-ffi==0.1.16
 maturin develop --features python
 pytest pytest/
 ```
@@ -127,8 +127,9 @@ The C ABI exposes two complementary contracts for consumers such as rgpot and xt
 2. `eindir_objective_descriptor()` reports the semantic objective contract.
    `eindir_objective_descriptor_compatible(actual, required)` checks schema, producer, units, energy and gradient signs, operations, DLPack device and dtype, tensor layout, and callback lifetime.
    Zero scalar requirements and empty or NULL strings are wildcards, except `schema_id`, which must be set and equal on both sides.
+   An `actual` with the device `EINDIR_TENSOR_DEVICE_ANY` satisfies every required device.
    Operation bits are checked as a required subset.
 
-`eindir_core_abi_stamp()` returns ABI major `1`, ABI minor `2`, objective layout `3`, DLPack `1.0`, and the gradient, batch and fallible callback (`EINDIR_ABI_FEATURE_TRY_CALLBACKS`) feature bits.
+`eindir_core_abi_stamp()` returns ABI major `1`, ABI minor `3`, objective layout `3`, DLPack `1.0`, and the gradient, batch, fallible callback (`EINDIR_ABI_FEATURE_TRY_CALLBACKS`) and device tensor (`EINDIR_ABI_FEATURE_DEVICE_TENSORS`) feature bits.
 The stable family string is `eindir.objective`.
 Consumers should call the validation functions before the first objective evaluation and include the received `eindir_abi_stamp_t` or descriptor in a rejection diagnostic.
