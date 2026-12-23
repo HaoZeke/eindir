@@ -64,9 +64,21 @@ where
     }
 
     /// Draws a uniform random point inside the box.
+    ///
+    /// A coordinate with `low[i] == high[i]` gets that value and takes nothing
+    /// from `rng`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a bound is not finite and when `high[i] - low[i]` overflows.
     pub fn mkpoint<R: Rng>(&self, rng: &mut R) -> Array1<T> {
         Array1::from_iter((0..self.dims).map(|i| {
-            Uniform::new(self.low[i], self.high[i])
+            let (low, high) = (self.low[i], self.high[i]);
+            // `Uniform::new` excludes `high`, so it finds this interval empty.
+            if low == high && low.is_finite() {
+                return low;
+            }
+            Uniform::new(low, high)
                 .expect("low < high required for Uniform sampling")
                 .sample(rng)
         }))
