@@ -22,7 +22,7 @@
     "From Python use eindir._core.Bounds and eindir._core.PyObjective. eindir does not export Bounds, Objective, GleThermostat or AdditiveSurrogate, though Python examples on five pages of the manual import them from it.",
     "Only the Rust crate has the GLE thermostat, the surrogates, the gradient adapters and the builtin test-function types. Write Rust against eindir-core for them.",
     "eindir._core takes contiguous float64 NumPy arrays only. Lists, integer arrays and strided views raise TypeError.",
-    "Rust panics reach Python as pyo3_runtime.PanicException, a BaseException that except Exception misses. Three calls panic: Bounds with low > high and Bounds.clip of a wrong-length point, both since 0.6.0, and a PyObjective called from another thread.",
+    "Bounds with low > high and Bounds.clip of a wrong-length point raise ValueError from 0.8.0 on; 0.5.1 does not check them. A PyObjective called from another thread panics, which Python sees as pyo3_runtime.PanicException, a BaseException that except Exception misses.",
     "Read the version from eindir._core.__version__, since eindir.__version__ does not exist. Releases lag main, so check cargo info eindir-core and pip index versions eindir before relying on a new feature.",
     "In Rust, DifferentiableObjective has no blanket impl, so add an empty impl DifferentiableObjective<f64> for T {}. On a type with Objective and Gradient, call Objective::dim(&x).",
     "The C ABI needs DLPack 1.0 headers and the capi feature. Install with cargo cinstall and link against that prefix. A program linked against the cargo cbuild tree cannot load libeindir_core.so.0.8.",

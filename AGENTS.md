@@ -122,17 +122,17 @@ After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` a
 
 Python, each reproduced by `skills/eindir-python/scripts/pitfalls.py`:
 
-- The Python examples on the Quickstart page and in four tutorials (quickstart, low-discrepancy, GLE thermostat, surrogates) stop with ImportError, against main and against PyPI 0.5.1 alike.
+- The Python examples on the Quickstart page and in four tutorials (quickstart, low-discrepancy, GLE thermostat, surrogates) stop with ImportError.
   They import names that do not exist: `Bounds` and `Objective` from `eindir`, `GleThermostat` and `AdditiveSurrogate`.
   `skills/eindir-python/` shows calls that work.
 - `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the test-function types such as `Rastrigin` are Rust-only.
   `eindir._core.Bounds` and `PyObjective` exist, but `eindir.Bounds` does not.
 - Read the version from `eindir._core.__version__`, since `eindir.__version__` does not exist.
 - `_core` takes contiguous float64 NumPy arrays only: lists, integer arrays and strided views raise TypeError.
-- Rust panics reach Python as `pyo3_runtime.PanicException`, which derives from BaseException, so `except Exception` misses it.
-  Three calls panic: `_core.Bounds` with `low > high`, `Bounds.clip` with a point of the wrong length, and a `PyObjective` called from another thread.
-- eindir 0.5.1 from PyPI does not check bounds: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
-  The checks came in 0.6.0.
+- `_core.Bounds` with `low > high` and `Bounds.clip` with a point of the wrong length raise ValueError.
+  eindir 0.5.1, the release before 0.8.0 on PyPI, checks neither: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
+- A `PyObjective` called from another thread panics.
+  The panic reaches Python as `pyo3_runtime.PanicException`, which derives from BaseException, so `except Exception` misses it.
 - `PyObjective.eval` does not check the length of the point, and `PyObjective.grad` without `grad_fn` raises ValueError.
   Python has no finite-difference fallback.
 - `NumLimit(low, high)` keeps `dims=1` unless told otherwise.
@@ -157,7 +157,7 @@ C (see `skills/eindir-c-abi/`):
   Install with `cargo cinstall` and link the prefix.
 - Ubuntu's `libdlpack-dev` is DLPack 0.6, which lacks `DLManagedTensorVersioned`.
   Use the v1.0 headers pinned in `ci.yml`.
-- eindir passes tensors to the callbacks unchecked.
+- The `eval` and `grad` functions check every tensor (1-D, `dim` contiguous float64 values on the CPU) before they call back, and set `eindir_last_error()` when they refuse one.
   A failing `eindir_objective_t` callback leaves `eindir_last_error()` as it was.
   A failing `eindir_try_objective_t` callback sets it to the callback's message.
   A success clears it in neither case.

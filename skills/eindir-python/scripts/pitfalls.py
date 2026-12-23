@@ -48,35 +48,25 @@ def check(label, fn, raises=None, value=None, base_exception_only=False):
 
 check("Bounds from lists", lambda: _core.Bounds([-1.0], [1.0]), raises="TypeError")
 check("Bounds from an int array", lambda: _core.Bounds(np.array([-1]), np.array([1])), raises="TypeError")
-# Bounds checks its arguments from 0.6.0 on.
-if tuple(int(p) for p in _core.__version__.split(".")[:2]) >= (0, 6):
-    check(
-        "Bounds with low > high",
-        lambda: _core.Bounds(np.array([1.0]), np.array([0.0])),
-        raises="PanicException",
-        base_exception_only=True,
-    )
-    check(
-        "Bounds.clip with the wrong length",
-        lambda: bounds.clip(np.array([0.0])),
-        raises="PanicException",
-        base_exception_only=True,
-    )
+# Bounds checks its arguments from 0.8.0 on. PyPI goes from 0.5.1 to 0.8.0.
+if tuple(int(p) for p in _core.__version__.split(".")[:2]) >= (0, 8):
+    check("Bounds with low > high", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])), raises="ValueError")
+    check("Bounds.clip with the wrong length", lambda: bounds.clip(np.array([0.0])), raises="ValueError")
     check("Bounds.contains with the wrong length", lambda: bounds.contains(np.array([0.0])), value=lambda r: r is False)
 else:
-    check("Bounds with low > high, before 0.6", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])))
+    check("Bounds with low > high, in 0.5.1", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])))
     check(
-        "Bounds.clip of a short point, before 0.6",
+        "Bounds.clip of a short point, in 0.5.1",
         lambda: bounds.clip(np.array([9.0])),
         value=lambda r: np.array_equal(r, [5.12]),
     )
     check(
-        "Bounds.contains of a short point, before 0.6",
+        "Bounds.contains of a short point, in 0.5.1",
         lambda: bounds.contains(np.array([0.0])),
         value=lambda r: r is True,
     )
     check(
-        "Bounds.contains of a long point, before 0.6",
+        "Bounds.contains of a long point, in 0.5.1",
         lambda: bounds.contains(np.zeros(3)),
         raises="PanicException",
         base_exception_only=True,
