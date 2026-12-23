@@ -2,7 +2,7 @@
 name      = "eindir"
 # Generated from Cargo.toml; run tools/sync-version.sh after a bump.
 # [[[cog import cargo_version; cog.outl(f'version   = "{cargo_version.VERSION}"') ]]]
-version   = "0.8.1"
+version   = "0.9.0"
 # [[[end]]]
 description = "Typed primitives for ND objective functions and bounded sampling."
 channels  = ["conda-forge"]
@@ -28,7 +28,7 @@ towncrier-draft = { cmd = "uvx towncrier build --draft", description = "Preview 
 towncrier-build = { cmd = "uvx towncrier build", description = "Incorporate newsfragments into CHANGELOG.md for release preparation" }
 
 [dependencies]
-rust = ">=1.88"
+rust = ">=1.89"
 uv   = ">=0.6.0"
 
 [feature.python.dependencies]

@@ -2,7 +2,7 @@
 name: eindir-contributing
 description: Prepare a change to eindir for review. Covers which files to edit for code, the C ABI, the manual and the version, the commit types cog accepts, towncrier fragments, the Org to Sphinx docs build, regenerating llms.txt, and bumping the version from Cargo.toml. Use before committing to eindir, when the lint, version-drift or skills CI jobs fail, or when preparing a release.
 license: See LICENSE in the eindir repository
-compatibility: The preflight script needs Python 3.11 or newer and git. Its version check also needs cogapp importable from the same Python and cargo 1.88 or newer, and is skipped otherwise. The docs build needs pixi, and network access the first time, when Emacs fetches the ox-rst package.
+compatibility: The preflight script needs Python 3.11 or newer and git. Its version check also needs cogapp importable from the same Python and cargo 1.89 or newer, and is skipped otherwise. The docs build needs pixi, and network access the first time, when Emacs fetches the ox-rst package.
 ---
 
 # Contributing to eindir
@@ -61,7 +61,7 @@ pixi run -e docs docbld     # Org to RST, then Sphinx HTML in docs/build/
 `docbld` runs `orgbld` (Emacs exports `docs/orgmode/` to `docs/source/`) and installs `sphinx-rustdocgen` into the environment on its first run.
 Keep the build free of Sphinx warnings.
 
-After any change to the Org files, `AGENTS.md` or a skill, regenerate `llms.txt` and `llms-full.txt`.
+After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
 
 ```bash
 python3 scripts/llms/build_llms.py
@@ -83,7 +83,7 @@ tools/check-version-drift.sh
 - Call cogapp as `python3 -m cogapp`, as the scripts do: `cog` on PATH may be cocogitto.
 - Do not edit between `[[[cog` and `[[[end]]]` by hand.
 - After `sync-version.sh` alone, the drift check still fails with `Cargo.lock is out of date; run cargo update --workspace`.
-- With cargo older than 1.88 it prints that same message although the lock file is fine.
+- With cargo older than 1.85 it prints that same message although the lock file is fine.
   The real error, a few lines above, is "feature `edition2024` is required".
   Use `RUSTUP_TOOLCHAIN=stable`.
 
@@ -98,5 +98,5 @@ python3 scripts/preflight.py --subject "fix(ffi): reject NULL bounds"
 ```
 
 It exits 1 when a check fails.
-The version check needs cogapp in the Python that runs the script and cargo 1.88 or newer.
+The version check needs cogapp in the Python that runs the script and cargo 1.89 or newer.
 Under rustup, set `RUSTUP_TOOLCHAIN=stable`.

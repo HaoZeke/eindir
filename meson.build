@@ -12,7 +12,7 @@ project(
     ['rust', 'c'],
     # Generated from Cargo.toml; run tools/sync-version.sh after a bump.
     # [[[cog import cargo_version; cog.outl(f"    version: '{cargo_version.VERSION}',") ]]]
-    version: '0.8.1',
+    version: '0.9.0',
     # [[[end]]]
     meson_version: '>=1.8.0',
     default_options: [
@@ -27,8 +27,8 @@ project(
 # Sanity checks
 cc = meson.get_compiler('c')
 rc = meson.get_compiler('rust')
-if rc.version().version_compare('< 1.88.0')
-    error('eindir-core requires Rust 1.88.0')
+if rc.version().version_compare('< 1.89.0')
+    error('eindir-core requires Rust 1.89.0')
 endif
 
 cbindgen_prog = find_program('cbindgen', version: '>=0.29.0', required: true)

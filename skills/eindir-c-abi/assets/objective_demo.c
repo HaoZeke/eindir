@@ -37,8 +37,8 @@ static struct DLManagedTensorVersioned vector(double *data, int64_t *shape) {
     return t;
 }
 
-/* eindir_objective_eval and _grad check x first. The Rust wrappers do not
- * check its length, so the callbacks do. */
+/* eindir_objective_eval and _grad check the tensors before they call back.
+ * Code that calls eval_fn itself skips that, so the callbacks check again. */
 static int is_f64_vector(const struct DLManagedTensorVersioned *t, int64_t n) {
     const DLTensor *x = &t->dl_tensor;
     return x->data != NULL && x->ndim == 1 && x->shape[0] == n &&
@@ -97,6 +97,16 @@ static enum eindir_status_t sphere_grad(void *user_data,
         g[i] = 2.0 * (xs[i] - s->centre[i]);
     }
     return EINDIR_SUCCESS;
+}
+
+/* A callback that fails on every point, also on one that eindir accepts. */
+static enum eindir_status_t refusing_eval(void *user_data,
+                                          const struct DLManagedTensorVersioned *x,
+                                          double *value_out) {
+    (void)user_data;
+    (void)x;
+    (void)value_out;
+    return EINDIR_INTERNAL_ERROR;
 }
 
 #define SPHERE_REFUSED 7
@@ -180,6 +190,7 @@ int main(void) {
     struct sphere *ctx;
     eindir_objective_t *obj;
     eindir_objective_t *plain;
+    eindir_objective_t *refusing;
     eindir_try_objective_t *tried;
     eindir_objective_descriptor_t required;
     struct producer p;
@@ -228,12 +239,23 @@ int main(void) {
     CHECK(eindir_objective_eval(NULL, &x_t, &f) == EINDIR_INVALID_PARAMETER,
           "NULL objective");
     printf("NULL objective: %s\n", eindir_last_error());
-    CHECK(eindir_objective_eval(obj, &pair_t, &f) == EINDIR_INVALID_PARAMETER,
-          "a point of the wrong length is refused");
+    CHECK(eindir_objective_eval(obj, &pair_t, &f) == EINDIR_INVALID_PARAMETER &&
+              strstr(eindir_last_error(), "length 2 != dim 3") != NULL,
+          "eindir refuses a 2-vector before it calls back");
     printf("wrong point length: %s\n", eindir_last_error());
+
+    refusing = eindir_objective_new(DIM, &low_t, &high_t, refusing_eval, NULL,
+                                    NULL, NULL);
+    CHECK(refusing != NULL, "an objective whose callback always fails");
+    snprintf(message, sizeof message, "%s", eindir_last_error());
+    CHECK(eindir_objective_eval(refusing, &x_t, &f) == EINDIR_INTERNAL_ERROR,
+          "the status of the callback comes back");
+    CHECK(strcmp(eindir_last_error(), message) == 0,
+          "a failing callback leaves the last error in place");
+    eindir_objective_free(refusing);
     CHECK(eindir_objective_eval(obj, &far_t, &f) == EINDIR_INTERNAL_ERROR &&
               strcmp(eindir_last_error(), "sphere_eval: x[0] is above 10") == 0,
-          "a callback sets the last error");
+          "a failing callback can set the last error itself");
     printf("failing callback: %s\n", eindir_last_error());
 
     plain = eindir_objective_new(DIM, &low_t, &high_t, sphere_eval, NULL,

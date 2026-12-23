@@ -1,8 +1,8 @@
-# AGENTS.md
+# Contributor guide
 
 Working notes for changing or scripting against eindir.
 The manual lives in `docs/orgmode/`.
-`llms.txt` indexes it, and `llms-full.txt` has all of it in one file, with this file and the skills.
+`llms.txt` indexes it, and `llms-full.txt` has all of it in one file, with the skills.
 Task guides with scripts that CI runs are under `skills/`.
 
 ## What eindir provides
@@ -43,8 +43,9 @@ Bindings:
 
 ## Toolchain
 
-- Rust 1.88 or newer (edition 2024).
-  An older cargo stops at the manifest with "feature `edition2024` is required", and so do maturin, cbindgen and the version check, which goes through `cargo metadata`.
+- Rust 1.89 or newer (edition 2024).
+  Cargo 1.85 to 1.88 refuses to build with "requires rustc 1.89".
+  A cargo before 1.85 stops at the manifest with "feature `edition2024` is required", and so do maturin, cbindgen and the version check, which goes through `cargo metadata`.
   Install a current stable, or prefix single commands with `RUSTUP_TOOLCHAIN=stable`.
 - Python 3.10 or newer.
   The wheel is abi3 (`cp310`), and building it needs maturin 1.5 or newer, below 2.
@@ -101,7 +102,7 @@ pixi run -e docs docbld    # Org to RST (orgbld), then Sphinx HTML in docs/build
 
 `docs/source/*.rst` is generated and ignored by git, so edit the Org files.
 Emacs installs ox-rst from Milkypostman's Emacs Lisp Package Archive (MELPA) the first time, so the first build needs network access.
-After changing the manual, this file or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
+After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
 
 ## Common tasks
 
@@ -122,17 +123,17 @@ After changing the manual, this file or a skill, run `python3 scripts/llms/build
 
 Python, each reproduced by `skills/eindir-python/scripts/pitfalls.py`:
 
-- The Python examples on the Quickstart page and in four tutorials (quickstart, low-discrepancy, GLE thermostat, surrogates) stop with ImportError, against main and against PyPI 0.5.1 alike.
+- The Python examples on the Quickstart page and in four tutorials (quickstart, low-discrepancy, GLE thermostat, surrogates) stop with ImportError.
   They import names that do not exist: `Bounds` and `Objective` from `eindir`, `GleThermostat` and `AdditiveSurrogate`.
   `skills/eindir-python/` shows calls that work.
 - `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the test-function types such as `Rastrigin` are Rust-only.
   `eindir._core.Bounds` and `PyObjective` exist, but `eindir.Bounds` does not.
 - Read the version from `eindir._core.__version__`, since `eindir.__version__` does not exist.
 - `_core` takes contiguous float64 NumPy arrays only: lists, integer arrays and strided views raise TypeError.
-- Rust panics reach Python as `pyo3_runtime.PanicException`, which derives from BaseException, so `except Exception` misses it.
-  Three calls panic: `_core.Bounds` with `low > high`, `Bounds.clip` with a point of the wrong length, and a `PyObjective` called from another thread.
-- eindir 0.5.1 from PyPI does not check bounds: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
-  The checks came in 0.6.0.
+- `_core.Bounds` with `low > high` and `Bounds.clip` with a point of the wrong length raise ValueError.
+  eindir 0.5.1, the release before 0.8.0 on PyPI, checks neither: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
+- A `PyObjective` called from another thread panics.
+  The panic reaches Python as `pyo3_runtime.PanicException`, which derives from BaseException, so `except Exception` misses it.
 - `PyObjective.eval` does not check the length of the point, and `PyObjective.grad` without `grad_fn` raises ValueError.
   Python has no finite-difference fallback.
 - `NumLimit(low, high)` keeps `dims=1` unless told otherwise.
@@ -153,11 +154,11 @@ C (see `skills/eindir-c-abi/`):
 
 - Without the `capi` feature the library exports no `eindir_` symbols.
   cargo-c enables it by itself.
-- A program linked against `target/<triple>/release` from `cargo cbuild` fails to start: the library's soname is `libeindir_core.so.0.8` and no file of that name is there.
+- A program linked against `target/<triple>/release` from `cargo cbuild` fails to start: the library's soname is `libeindir_core.so.<major>.<minor>` and no file of that name is there.
   Install with `cargo cinstall` and link the prefix.
 - Ubuntu's `libdlpack-dev` is DLPack 0.6, which lacks `DLManagedTensorVersioned`.
   Use the v1.0 headers pinned in `ci.yml`.
-- eindir passes tensors to the callbacks unchecked.
+- The `eval` and `grad` functions check every tensor (1-D, `dim` contiguous float64 values on the CPU) before they call back, and set `eindir_last_error()` when they refuse one.
   A failing `eindir_objective_t` callback leaves `eindir_last_error()` as it was.
   A failing `eindir_try_objective_t` callback sets it to the callback's message.
   A success clears it in neither case.
@@ -172,14 +173,13 @@ Repository:
 
 - `cog` on PATH may be cocogitto, the commit checker.
   The version scripts need cogapp and call it as `python3 -m cogapp`.
-- cocogitto `6.3.0` reads `cog.toml`, and `7.0.0` refuses it ("unknown field `packages`").
-  `cog.toml` lists `rel` among its extra commit types.
+- `cog.toml` lists `rel` among its extra commit types.
+  It has no `[packages]` table, because cocogitto `7.0.0` stops at one ("unknown field `packages`").
 - With `-Dwith_examples=true`, `meson.build` calls `subdir('examples')`, but `examples/` has no `meson.build`.
 
-Releases and the site, as of 2026-11-03:
+Releases and the site:
 
-- `Cargo.toml` on main says 0.8.0, crates.io has 0.6.0, PyPI has 0.5.1 and the newest git tag is v0.5.2.
+- A `v*` tag uploads the crate to crates.io and the wheels to PyPI, so `main` can be ahead of both.
   Check `cargo info eindir-core` and `pip index versions eindir` before relying on a released feature.
-- The HTML pages of [the site](https://eindir.rgoswami.me/) answer scripted clients with HTTP 403 and a challenge page.
-  A path that does not exist returns the front page with status 200.
+- On [the site](https://eindir.rgoswami.me/), a path that does not exist returns the front page with status 200, so that status does not prove that a page exists.
   Page sources are readable at `/_sources/<page>.rst.txt`, and `llms-full.txt` in the repository has all of them.

@@ -42,9 +42,15 @@ impl<const D: usize> Objective<f64> for Rosenbrock<D> {
     }
 
     fn eval(&self, x: ArrayView1<f64>) -> f64 {
-        (0..D - 1)
-            .map(|i| 100.0 * (x[i + 1] - x[i].powi(2)).powi(2) + (1.0 - x[i]).powi(2))
-            .sum()
+        let mut acc = rgsafemath_core::Sum2::new();
+        for i in 0..D - 1 {
+            let xi = x[i];
+            let valley = (-xi).mul_add(xi, x[i + 1]);
+            let d1 = 1.0 - xi;
+            acc.add(100.0 * valley * valley);
+            acc.add_prod(d1, d1);
+        }
+        super::nonnegative_total(&acc)
     }
 
     fn global_min(&self) -> Option<&FPair<f64>> {

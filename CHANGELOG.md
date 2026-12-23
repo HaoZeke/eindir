@@ -6,10 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.9.0](https://github.com/HaoZeke/eindir/tree/v0.9.0) - 2026-12-23
+
+### Changed
+
+- The crate needs Rust 1.89, where 0.8.1 needed 1.88, and it depends on ``rgsafemath-core`` 0.10.1.
+- ``Ackley``, ``Rastrigin`` and ``Rosenbrock`` add their terms with a compensated sum, and the first two no longer subtract nearly equal numbers close to their minimum.
+  At a point 1e-10 away from the minimum in each of four coordinates, ``Rastrigin`` returned 0 and now returns 7.94e-18, and ``Ackley`` returned 4.0000047719e-10 and now returns 4.0000000053e-10.
+  At random points of the usual domains the values differ from 0.8.1 by at most 1.2e-15 of their size, and the gradients by at most 1.7e-13 of their largest component.
+  Reference values that are compared bit for bit have to be written again.
+- ``llms-full.txt`` holds the manual and the skills.
+  The changelog and the contributor guide are no longer copied into it.
+
+### Fixed
+
+- At coordinates near the largest ``f64``, ``Rastrigin`` and ``Ackley`` returned NaN.
+  ``Rastrigin`` now returns ``+inf`` there, and ``Ackley`` returns 20.
+- The C and Python skills follow the argument checks that 0.8.0 introduced.
+  The C example expects the refusal of a point of the wrong length, and the Python script expects ``ValueError`` from reversed bounds and from ``Bounds.clip`` with a point of the wrong length.
+- The guides name the library as ``libeindir_core.so.<major>.<minor>`` instead of the file name of one release.
+
+### Developer
+
+- CI, the skill checks and the documentation build also run on pushes to ``develop``.
+  The two workflows that a tag starts stop when the tag does not match ``Cargo.toml``.
+- ``deny.toml``, ``rustfmt.toml``, ``.editorconfig`` and ``SECURITY.md`` are new, and cocogitto 7 can read ``cog.toml``.
+
+
 ## [0.8.1](https://github.com/HaoZeke/eindir/tree/v0.8.1) - 2026-12-17
 
 ### Added
 
+- The ``autodiff`` feature re-exports ``num_dual::Dual64`` and ``DualNum`` and adds ``directional_derivative``.
+  A map ``R^n -> R^m`` written on that scalar dual number returns its value and the Jacobian-vector product along one seed.
+  An empty point, a non-finite input, or a non-finite output is ``Error::OutOfBounds``.
+  ``ForwardAd`` is unchanged and still differentiates a scalar field with one ``DualDVec64`` sweep.
 - ``examples/quickstart.rs`` evaluates a sphere on eight Halton starts. ``cargo run --example quickstart`` runs it.
 
 ### Fixed

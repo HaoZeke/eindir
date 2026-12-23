@@ -15,6 +15,16 @@ impl<const D: usize> Ackley<D> {
     const A: f64 = 20.0;
     const B: f64 = 0.2;
 
+    fn rms_norm(x: ArrayView1<f64>) -> f64 {
+        let n = D as f64;
+        if let Some(xs) = x.as_slice() {
+            rgsafemath_core::blue_norm2(xs) / n.sqrt()
+        } else {
+            let buf: Vec<f64> = x.iter().copied().collect();
+            rgsafemath_core::blue_norm2(&buf) / n.sqrt()
+        }
+    }
+
     /// Constructs an Ackley objective in `D` dimensions.
     pub fn new() -> Self {
         assert!(D > 0, "Ackley requires at least one dimension");
@@ -45,13 +55,18 @@ impl<const D: usize> Objective<f64> for Ackley<D> {
     }
 
     fn eval(&self, x: ArrayView1<f64>) -> f64 {
-        let two_pi = 2.0 * std::f64::consts::PI;
         let n = D as f64;
-        let sum_sq: f64 = x.iter().map(|xi| xi.powi(2)).sum();
-        let sum_cos: f64 = x.iter().map(|xi| (two_pi * xi).cos()).sum();
-        -Self::A * (-Self::B * (sum_sq / n).sqrt()).exp() - (sum_cos / n).exp()
-            + Self::A
-            + std::f64::consts::E
+        let s = Self::rms_norm(x);
+        // Exact half-angle identity: cos(2*pi*x) - 1 = -2 * sin^2(pi*x), avoiding
+        // catastrophic cancellation near all integer coordinates where cos(2*pi*x) ~ 1.
+        let mut sum_cos_m1 = rgsafemath_core::Sum2::new();
+        for &xi in x.iter() {
+            let sp = rgsafemath_core::sinpi_certified(xi);
+            sum_cos_m1.add(-2.0 * sp * sp);
+        }
+        // Cancellation-free form: -A * expm1(-B * s) - e * expm1(avg(cos(2pi x) - 1))
+        -Self::A * rgsafemath_core::expm1_certified(-Self::B * s)
+            - std::f64::consts::E * rgsafemath_core::expm1_certified(sum_cos_m1.value() / n)
     }
 
     fn global_min(&self) -> Option<&FPair<f64>> {
@@ -65,25 +80,24 @@ impl<const D: usize> Objective<f64> for Ackley<D> {
 impl<const D: usize> Gradient<f64> for Ackley<D> {
     fn grad(&self, x: ArrayView1<f64>) -> Array1<f64> {
         let n = D as f64;
-        let sum_sq: f64 = x.iter().map(|xi| xi.powi(2)).sum();
-        let s = (sum_sq / n).sqrt();
-        let two_pi = 2.0 * std::f64::consts::PI;
-        let sum_cos: f64 = x.iter().map(|xi| (two_pi * xi).cos()).sum();
-        let avg_cos = sum_cos / n;
+        let s = Self::rms_norm(x);
+        let mut sum_cos_m1 = rgsafemath_core::Sum2::new();
+        for &xi in x.iter() {
+            let sp = rgsafemath_core::sinpi_certified(xi);
+            sum_cos_m1.add(-2.0 * sp * sp);
+        }
 
-        let exp_term1 = (-Self::B * s).exp();
-        let exp_term2 = avg_cos.exp();
+        let exp_term1 = rgsafemath_core::exp_certified(-Self::B * s);
+        let exp_term2 =
+            std::f64::consts::E * rgsafemath_core::exp_certified(sum_cos_m1.value() / n);
 
         let mut g = Array1::<f64>::zeros(D);
-        let scale1 = if s > 1e-300 {
-            Self::A * Self::B / (s * n) * exp_term1
-        } else {
-            0.0
-        };
+        let scale1 = (Self::A * Self::B / n) * exp_term1;
         let scale2 = (2.0 * std::f64::consts::PI / n) * exp_term2;
 
         for (i, &xi) in x.iter().enumerate() {
-            g[i] = scale1 * xi + scale2 * (two_pi * xi).sin();
+            let term1 = if s == 0.0 { 0.0 } else { scale1 * (xi / s) };
+            g[i] = term1 + scale2 * rgsafemath_core::sinpi_certified(2.0 * xi);
         }
         g
     }
@@ -93,3 +107,29 @@ impl<const D: usize> Gradient<f64> for Ackley<D> {
 }
 
 impl<const D: usize> DifferentiableObjective<f64> for Ackley<D> {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ndarray::array;
+
+    #[test]
+    fn ackley_tiny_displacement_no_cancellation() {
+        let obj = Ackley::<4>::new();
+        let eps = 1e-10_f64;
+        let x = array![eps, -eps, eps, -eps];
+        let val = obj.eval(x.view());
+        // Exact Taylor expansion at x_i = +/- eps:
+        //   f(x) = A*B*eps + (2*e*pi^2 - A*B^2/2)*eps^2 + O(eps^3)
+        //        = 4e-10 + 5.3256740057e-19 + O(1e-30)
+        let pi = std::f64::consts::PI;
+        let expected = 4.0 * eps + (2.0 * std::f64::consts::E * pi * pi - 0.4) * eps * eps;
+        assert!(
+            (val - expected).abs() / expected < 1e-14,
+            "val={val:.17e}, expected={expected:.17e}"
+        );
+        let origin = Array1::<f64>::zeros(4);
+        assert_eq!(obj.eval(origin.view()), 0.0);
+        assert_eq!(obj.grad(origin.view()), Array1::<f64>::zeros(4));
+    }
+}

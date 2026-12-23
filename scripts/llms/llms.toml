@@ -1,7 +1,7 @@
 # Input for scripts/llms/build_llms.py. It writes llms.txt and
 # llms-full.txt at the repository root from the Org sources under
 # docs/orgmode/, in the order of the toctrees in docs/orgmode/index.org,
-# then AGENTS.md and the skills. Links go to the sources on GitHub.
+# then the skills. Links go to the sources on GitHub.
 #
 #   python3 scripts/llms/build_llms.py           # rewrite both files
 #   python3 scripts/llms/build_llms.py --check   # exit 1 if either is stale
@@ -16,7 +16,7 @@ name = "eindir"
 notes = [
   "Each link points at the Org source of a page under `docs/orgmode/` on GitHub. The site, https://eindir.rgoswami.me/, is built from the same sources by Sphinx, and `llms-full.txt` has every page as Markdown in one file.",
   "Five pages of the site have Python examples that stop with ImportError. They are the Quickstart page and the Python quickstart, low-discrepancy, GLE and surrogate tutorials. The Python package is narrower than the Rust crate. `eindir` exports `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang` and array API, DLPack and TVM-FFI helpers, and `eindir._core` adds `Bounds`, `PyObjective` and `shifted_low_discrepancy_points`. `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the builtin objective types are Rust-only. The `eindir-python` skill shows the calls that work.",
-  "That skill and the three others under `skills/` give worked examples of common tasks, with scripts that CI runs. `AGENTS.md` has the build, test and documentation commands and the mistakes that are easy to make. Both are reproduced at the end of `llms-full.txt`.",
+  "That skill and the three others under `skills/` give worked examples of common tasks, with scripts that CI runs. They are reproduced at the end of `llms-full.txt`. The contributor guide in the repository root has the build, test and documentation commands and the mistakes that are easy to make.",
 ]
 repo = "https://github.com/HaoZeke/eindir"
 summary = """
@@ -34,6 +34,8 @@ index = "llms.txt"
 [docs]
 index = "index.org"
 optional = ["changelog", "code_of_conduct"]
+# llms.txt links to the release notes, and llms-full.txt leaves them out.
+full_exclude = ["changelog"]
 # changelog.org only includes CHANGELOG.md, which is read directly.
 org_exclude = ["changelog"]
 root = "docs/orgmode"
@@ -83,14 +85,7 @@ tutorials = "Install from pip, pixi or source, print the extension version, and 
 "tutorials/surrogates" = "The additive (rank-1 Chebyshev), total-degree Chebyshev and reduced (active subspace) surrogates and their construction."
 
 [[links]]
-description = "Build, test and documentation commands, common tasks and pitfalls for working in this repository."
-full = true
-path = "AGENTS.md"
-section = "Development"
-title = "AGENTS.md"
-
-[[links]]
-description = "The whole manual, AGENTS.md and the skills as one Markdown file."
+description = "The whole manual and the skills as one Markdown file."
 path = "llms-full.txt"
 section = "Optional"
 title = "llms-full.txt"

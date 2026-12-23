@@ -1,8 +1,8 @@
 ---
 name: eindir-python
-description: Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an example from the eindir manual fails with ImportError, or when an eindir call raises TypeError or PanicException.
+description: Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an example from the eindir manual fails with ImportError, or when an eindir call raises TypeError, ValueError or PanicException.
 license: See LICENSE in the eindir repository
-compatibility: Python 3.10 or newer with eindir and NumPy, from PyPI (`pip install eindir`) or from a checkout with `maturin develop --features python`, which needs Rust 1.88 or newer.
+compatibility: Python 3.10 or newer with eindir and NumPy, from PyPI (`pip install eindir`) or from a checkout with `maturin develop --features python`, which needs Rust 1.89 or newer.
 ---
 
 # eindir from Python
@@ -129,20 +129,18 @@ Its minimum is about -39.166 per coordinate, at -2.9035 in each.
   A strided view such as `a[:, 0]` raises TypeError ("The given array is not contiguous").
   Use `np.ascontiguousarray(x, dtype=np.float64)`.
   `eindir.low_discrepancy_points` converts lists for you.
-- `_core.Bounds` with any `low[i] > high[i]` or a bound that is not finite, and `Bounds.clip` with a point of the wrong length, raise ValueError.
-  `_core.low_discrepancy_points` raises ValueError for the same inverted bounds.
-- Those errors are ValueErrors from 0.8.0 on.
-  0.6 and 0.7 accept an infinite bound, and raise `pyo3_runtime.PanicException` for the other two.
-  It derives from BaseException, so `except Exception` does not catch it, and Rust prints the panic to stderr first.
-- eindir 0.5.1 from PyPI checks neither.
+- `_core.Bounds` raises ValueError when any `low[i] > high[i]`, when a bound is not finite and when the two arrays differ in length.
+  `_core.low_discrepancy_points` checks its bounds in the same way, and `Bounds.clip` raises ValueError for a point of the wrong length.
+- eindir 0.5.1, the release before 0.8.0 on PyPI, has none of these checks.
   Its `Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
   A short point is judged or clipped on those alone, and a long one raises PanicException with `ndarray: index out of bounds`.
-  Read `_core.__version__` before relying on any of this.
-- Nothing checks lengths on evaluation: `obj.eval` of a 3-vector on a 2-D objective calls your function anyway, and from 0.6.0 `bounds.contains` of a wrong-length point returns False.
+  Read `_core.__version__` before relying on either behaviour.
+- Nothing checks lengths on evaluation: `obj.eval` of a 3-vector on a 2-D objective calls your function anyway, and `bounds.contains` of a wrong-length point returns False.
 - `obj.grad` without `grad_fn` raises ValueError.
   Python has no finite-difference fallback, so pass a gradient or difference it yourself.
 - A `PyObjective` belongs to the thread that made it.
-  Calling it from another thread raises PanicException ("is unsendable, but sent to another thread").
+  Calling it from another thread raises `pyo3_runtime.PanicException` ("is unsendable, but sent to another thread").
+  PanicException derives from BaseException, so `except Exception` does not catch it, and Rust prints the panic to stderr first.
 - `skip=0` makes the first point the low corner of the box, and the default `skip=1` avoids it.
   `n=0` returns a 1-D empty array, not shape `(0, d)`.
 - `NumLimit(low, high)` leaves `dims` at 1, and `ObjectiveFunction` then sends a single 2-D point to `multipoint`.

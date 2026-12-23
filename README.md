@@ -81,15 +81,15 @@ The [Python skill](https://github.com/HaoZeke/eindir/blob/main/skills/eindir-pyt
 The manual is at https://eindir.rgoswami.me/.
 Its sources are the Org files in `docs/orgmode/`, and `pixi run -e docs docbld` builds it into `docs/build/`.
 
-- [llms.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms.txt) indexes the manual, and [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt) has every page in one Markdown file, with `AGENTS.md` and the skills.
+- [llms.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms.txt) indexes the manual, and [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt) has every page in one Markdown file, with the skills.
   `scripts/llms/build_llms.py` writes both.
-- [AGENTS.md](https://github.com/HaoZeke/eindir/blob/main/AGENTS.md) has the build, test and docs commands as CI runs them, and the mistakes that are easy to make with each binding.
+- The contributor guide in the repository root has the build, test and docs commands as CI runs them, and the mistakes that are easy to make with each binding.
 - [skills/](https://github.com/HaoZeke/eindir/tree/main/skills) has task guides for Python, Rust, the C ABI and making a change.
   CI runs their examples.
 
 ## Development
 
-The crate needs Rust 1.88 or newer (edition 2024).
+The crate needs Rust 1.89 or newer (edition 2024).
 The tests as CI runs them, with the Python steps in a virtualenv:
 
 ``` sh
