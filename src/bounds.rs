@@ -6,6 +6,8 @@ use rand::Rng;
 use rand_distr::uniform::SampleUniform;
 use rand_distr::{Distribution, Uniform};
 
+use crate::Error;
+
 /// Box bounds on an N-dimensional position.
 ///
 /// `Bounds` represents the hyperrectangle `[low, high]` inflated by `slack`
@@ -68,20 +70,39 @@ where
     /// A coordinate with `low[i] == high[i]` gets that value and takes nothing
     /// from `rng`.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Panics when a bound is not finite and when `high[i] - low[i]` overflows.
-    pub fn mkpoint<R: Rng>(&self, rng: &mut R) -> Array1<T> {
-        Array1::from_iter((0..self.dims).map(|i| {
+    /// Returns [`Error::OutOfBounds`] with the first `i` for which a bound is
+    /// not finite, `low[i]` exceeds `high[i]` or `high[i] - low[i]` overflows.
+    /// The coordinates before it are drawn by then, so `rng` has moved on.
+    pub fn try_mkpoint<R: Rng>(&self, rng: &mut R) -> Result<Array1<T>, Error> {
+        let mut point = Vec::with_capacity(self.dims);
+        for i in 0..self.dims {
             let (low, high) = (self.low[i], self.high[i]);
             // `Uniform::new` excludes `high`, so it finds this interval empty.
             if low == high && low.is_finite() {
-                return low;
+                point.push(low);
+                continue;
             }
-            Uniform::new(low, high)
-                .expect("low < high required for Uniform sampling")
-                .sample(rng)
-        }))
+            let interval = Uniform::new(low, high).map_err(|reason| {
+                Error::OutOfBounds(format!(
+                    "low[{i}] and high[{i}] give no interval to sample: {reason:?}"
+                ))
+            })?;
+            point.push(interval.sample(rng));
+        }
+        Ok(Array1::from_vec(point))
+    }
+
+    /// Draws the same point as [`Bounds::try_mkpoint`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Bounds::try_mkpoint`] returns an error, with its message:
+    /// when a bound is not finite and when `high[i] - low[i]` overflows.
+    pub fn mkpoint<R: Rng>(&self, rng: &mut R) -> Array1<T> {
+        self.try_mkpoint(rng)
+            .unwrap_or_else(|error| panic!("{error}"))
     }
 
     /// Clips each coordinate of `x` to the closed `[low, high]` interval.

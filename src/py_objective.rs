@@ -4,13 +4,27 @@
 //! eindir-core uses ndarray 0.17. To avoid an ABI mismatch between the two
 //! ndarray copies, we cross the pyo3 boundary as `&[f64]` / `Vec<f64>` and
 //! reconstruct ndarray 0.17 `Array1<f64>` / `ArrayView1<f64>` on the Rust
-//! side via `Array1::from_vec` / `ArrayView1::from`.
+//! side via `Array1::from_vec` / `ArrayView1::from`. A gradient may have a
+//! stride, so it crosses element by element.
 
 use crate::{Bounds, DifferentiableObjective, FPair, Objective, gradient::Gradient};
 use ndarray::{Array1, ArrayView1};
 use numpy::{PyArray1, PyArrayMethods, PyReadonlyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+
+/// Copies a point into a new NumPy array.
+fn to_numpy<'py>(py: Python<'py>, point: ArrayView1<'_, f64>) -> Bound<'py, PyArray1<f64>> {
+    match point.as_slice() {
+        Some(slice) => PyArray1::from_slice(py, slice),
+        None => PyArray1::from_vec(py, point.to_vec()),
+    }
+}
+
+/// Copies a NumPy vector, which may be a view with a stride, in its order.
+fn from_numpy(vector: numpy::ndarray::ArrayView1<'_, f64>) -> Array1<f64> {
+    vector.iter().copied().collect()
+}
 
 fn validate_bounds_inputs(low: &[f64], high: &[f64], slack: f64) -> PyResult<()> {
     if low.len() != high.len() {
@@ -98,10 +112,7 @@ impl PyBounds {
             )));
         }
         let clipped = self.inner.clip(ArrayView1::from(slice));
-        Ok(PyArray1::from_slice(
-            py,
-            clipped.as_slice().expect("Array1 is contiguous"),
-        ))
+        Ok(to_numpy(py, clipped.view()))
     }
 }
 
@@ -124,7 +135,7 @@ impl PyFPair {
 
     #[getter]
     fn pos<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-        PyArray1::from_slice(py, self.inner.pos.as_slice().expect("Array1 is contiguous"))
+        to_numpy(py, self.inner.pos.view())
     }
 
     #[getter]
@@ -148,6 +159,46 @@ pub struct PyObjective {
     dim: usize,
 }
 
+impl PyObjective {
+    /// Calls the Python objective at `x`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the exception that the callable raises, and a `TypeError` when
+    /// what it returns is not a float.
+    pub fn try_call(&self, x: ArrayView1<f64>) -> PyResult<f64> {
+        Python::attach(|py| self.inner.call1(py, (to_numpy(py, x),))?.extract(py))
+    }
+
+    /// Calls the Python gradient at `x`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the exception that the callable raises, a `TypeError` when what
+    /// it returns is not a vector of float64, and a `ValueError` when the
+    /// object was constructed without a `grad_fn`.
+    pub fn try_call_grad(&self, x: ArrayView1<f64>) -> PyResult<Array1<f64>> {
+        Python::attach(|py| {
+            let gradient = self.call_grad(py, x)?;
+            Ok(from_numpy(gradient.try_readonly()?.as_array()))
+        })
+    }
+
+    /// The array that `grad_fn` returns at `x`.
+    fn call_grad<'py>(
+        &self,
+        py: Python<'py>,
+        x: ArrayView1<f64>,
+    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
+        let Some(grad_fn) = &self.grad else {
+            return Err(PyValueError::new_err(
+                "PyObjective was constructed without a grad_fn; supply grad_fn=... for native gradients (Ceres style) or wrap with FiniteDiffGradient",
+            ));
+        };
+        grad_fn.call1(py, (to_numpy(py, x),))?.extract(py)
+    }
+}
+
 #[pymethods]
 impl PyObjective {
     #[new]
@@ -162,11 +213,8 @@ impl PyObjective {
         }
     }
 
-    fn eval<'py>(&self, py: Python<'py>, x: PyReadonlyArray1<'py, f64>) -> PyResult<f64> {
-        let slice = x.as_slice()?;
-        let py_arr = PyArray1::from_slice(py, slice);
-        let r = self.inner.call1(py, (py_arr,))?;
-        r.extract::<f64>(py)
+    fn eval(&self, x: PyReadonlyArray1<'_, f64>) -> PyResult<f64> {
+        self.try_call(ArrayView1::from(x.as_slice()?))
     }
 
     /// Native gradient (if one was supplied at construction).  Raises if
@@ -177,15 +225,7 @@ impl PyObjective {
         py: Python<'py>,
         x: PyReadonlyArray1<'py, f64>,
     ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let Some(g) = &self.grad else {
-            return Err(PyValueError::new_err(
-                "PyObjective was constructed without a grad_fn; supply grad_fn=... for native gradients (Ceres style) or wrap with FiniteDiffGradient",
-            ));
-        };
-        let slice = x.as_slice()?;
-        let py_arr = PyArray1::from_slice(py, slice);
-        let r = g.call1(py, (py_arr,))?;
-        r.extract::<Bound<'py, PyArray1<f64>>>(py)
+        self.call_grad(py, ArrayView1::from(x.as_slice()?))
     }
 
     #[getter]
@@ -210,41 +250,22 @@ impl Objective<f64> for PyObjective {
         &self.bounds
     }
 
+    /// # Panics
+    ///
+    /// Panics where [`PyObjective::try_call`] returns an error.
     fn eval(&self, x: ArrayView1<f64>) -> f64 {
-        Python::attach(|py| {
-            let owned: Vec<f64> = x.iter().copied().collect();
-            let py_arr = PyArray1::from_vec(py, owned);
-            let r = self
-                .inner
-                .call1(py, (py_arr,))
-                .expect("PyObjective callable raised");
-            r.extract::<f64>(py)
-                .expect("PyObjective callable returned non-float")
-        })
+        self.try_call(x)
+            .unwrap_or_else(|error| panic!("PyObjective callable gave no float: {error:?}"))
     }
 }
 
 impl Gradient<f64> for PyObjective {
+    /// # Panics
+    ///
+    /// Panics where [`PyObjective::try_call_grad`] returns an error.
     fn grad(&self, x: ArrayView1<f64>) -> Array1<f64> {
-        if let Some(gfn) = &self.grad {
-            Python::attach(|py| {
-                let owned: Vec<f64> = x.iter().copied().collect();
-                let py_arr = PyArray1::from_vec(py, owned);
-                let r = gfn
-                    .call1(py, (py_arr,))
-                    .expect("PyObjective grad callable raised");
-                let arr: Bound<PyArray1<f64>> = r
-                    .extract(py)
-                    .expect("grad callable must return array-like of f64");
-                let ro = arr.readonly();
-                Array1::from_vec(ro.as_slice().expect("contiguous").to_vec())
-            })
-        } else {
-            panic!(
-                "this PyObjective has no native gradient (constructed without grad_fn); \
-                 use FiniteDiffGradient or supply one at construction (Ceres-style native grad)"
-            );
-        }
+        self.try_call_grad(x)
+            .unwrap_or_else(|error| panic!("PyObjective grad callable gave no vector: {error:?}"))
     }
     fn dim(&self) -> usize {
         self.dim
@@ -286,4 +307,18 @@ pub fn shifted_low_discrepancy_points(
     let bounds = Bounds::new(Array1::from_vec(low), Array1::from_vec(high), 0.0);
     let points = crate::pointset::shifted_low_discrepancy_points(&bounds, n, skip, seed);
     Ok(points.outer_iter().map(|row| row.to_vec()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_gradient_with_a_stride_keeps_its_order() {
+        // What `jacobian[:, 0]` is in NumPy.
+        let jacobian = numpy::ndarray::arr2(&[[1.0, -1.0], [2.0, -2.0], [3.0, -3.0]]);
+        let column = jacobian.column(0);
+        assert!(column.as_slice().is_none());
+        assert_eq!(from_numpy(column).to_vec(), [1.0, 2.0, 3.0]);
+    }
 }

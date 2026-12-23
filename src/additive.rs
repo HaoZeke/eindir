@@ -186,7 +186,7 @@ impl AdditiveSurrogate {
                 let t = 2.0 * (x[[i, j]] - low[j]) / span - 1.0;
                 d.row_mut(i).assign(&cheb_basis(t.clamp(-1.0, 1.0), degree));
             }
-            let means: Array1<f64> = d.mean_axis(ndarray::Axis(0)).unwrap();
+            let means = d.sum_axis(ndarray::Axis(0)) / n as f64;
             col_means.row_mut(j).assign(&means);
             for mut row in d.rows_mut() {
                 row -= &means;

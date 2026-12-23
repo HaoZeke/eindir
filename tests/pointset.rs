@@ -2,7 +2,7 @@ use eindir_core::{
     Bounds, boundary_anchored_low_discrepancy_points, low_discrepancy_points, radical_inverse,
     shifted_low_discrepancy_points,
 };
-use ndarray::Array1;
+use ndarray::{Array1, s};
 
 #[test]
 fn radical_inverse_matches_base_two_van_der_corput_prefix() {
@@ -49,6 +49,34 @@ fn shifted_low_discrepancy_points_are_replicated_and_bounded() {
     assert_eq!(shifted.shape(), &[16, 2]);
     for row in shifted.outer_iter() {
         assert!(bounds.contains(row));
+    }
+}
+
+#[test]
+fn designs_take_bounds_that_are_not_contiguous() {
+    // An owned array keeps the stride of the slice that it is made from.
+    let every_second = |v: [f64; 3]| Array1::from_iter(v).slice_move(s![..;2]);
+    let strided = Bounds::new(
+        every_second([-1.0, 9.0, -2.0]),
+        every_second([1.0, 9.0, 2.0]),
+        0.0,
+    );
+    let packed = Bounds::new(
+        Array1::from_vec(vec![-1.0, -2.0]),
+        Array1::from_vec(vec![1.0, 2.0]),
+        0.0,
+    );
+    assert!(strided.low.as_slice().is_none());
+
+    for n in [16, 100] {
+        assert_eq!(
+            low_discrepancy_points(&strided, n, 1),
+            low_discrepancy_points(&packed, n, 1)
+        );
+        assert_eq!(
+            shifted_low_discrepancy_points(&strided, n, 1, 7),
+            shifted_low_discrepancy_points(&packed, n, 1, 7)
+        );
     }
 }
 
