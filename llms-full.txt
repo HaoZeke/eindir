@@ -1017,7 +1017,6 @@ cargo-c turns on the `capi` feature by itself.
 - To generate the header without cargo-c: `cbindgen --config cbindgen.toml --crate eindir-core --output eindir-core.h`.
   Under rustup with a default toolchain older than 1.85, cbindgen fails in `cargo metadata` with "feature `edition2024` is required".
   Set `RUSTUP_TOOLCHAIN=stable` for that command.
-- With `-Dwith_examples=true`, `meson.build` calls `subdir('examples')`, but `examples/` has one Rust example and no `meson.build`.
 
 ### Compile and link
 

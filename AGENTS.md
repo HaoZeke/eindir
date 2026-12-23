@@ -179,7 +179,6 @@ Repository:
   The version scripts need cogapp and call it as `python3 -m cogapp`.
 - `cog.toml` lists `rel` among its extra commit types.
   It has no `[packages]` table, because cocogitto `7.0.0` stops at one ("unknown field `packages`").
-- With `-Dwith_examples=true`, `meson.build` calls `subdir('examples')`, but `examples/` has no `meson.build`.
 
 Releases and the site:
 

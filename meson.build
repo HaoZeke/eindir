@@ -149,11 +149,6 @@ eindir_dep = declare_dependency(
     include_directories: include_directories('include'),
 )
 
-# Examples
-if get_option('with_examples')
-    subdir('examples')
-endif
-
 # Pkgconf generation
 
 pkg = import('pkgconfig')
