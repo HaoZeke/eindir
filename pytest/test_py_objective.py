@@ -35,6 +35,31 @@ def test_py_objective_calls_python_callable():
     assert abs(obj.eval(np.array([3.0, 4.0])) - 25.0) < 1e-9
 
 
+def test_py_objective_passes_on_what_goes_wrong_in_the_callables():
+    import pytest
+
+    bounds = core.Bounds(np.array([-1.0, -1.0]), np.array([1.0, 1.0]))
+    x = np.array([0.5, -0.5])
+
+    def fail(x):
+        raise RuntimeError("no value here")
+
+    obj = core.PyObjective(fail, bounds, grad_fn=fail)
+    with pytest.raises(RuntimeError, match="no value here"):
+        obj.eval(x)
+    with pytest.raises(RuntimeError, match="no value here"):
+        obj.grad(x)
+
+    obj = core.PyObjective(lambda x: "one", bounds, grad_fn=lambda x: [1.0, 2.0])
+    with pytest.raises(TypeError):
+        obj.eval(x)
+    with pytest.raises(TypeError):
+        obj.grad(x)
+
+    with pytest.raises(ValueError, match="without a grad_fn"):
+        core.PyObjective(lambda x: 0.0, bounds).grad(x)
+
+
 def test_py_objective_bounds_round_trip():
     bounds = core.Bounds(np.array([-1.0, -1.0]), np.array([1.0, 1.0]), 1e-3)
     obj = core.PyObjective(lambda x: 0.0, bounds)
