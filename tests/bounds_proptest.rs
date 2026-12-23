@@ -1,4 +1,4 @@
-use eindir_core::Bounds;
+use eindir_core::{Bounds, Error};
 use ndarray::Array1;
 use proptest::prelude::*;
 use rand::SeedableRng;
@@ -66,6 +66,46 @@ fn mkpoint_refuses_an_infinite_interval() {
         0.0,
     );
     let _ = b.mkpoint(&mut rand::rngs::StdRng::seed_from_u64(1));
+}
+
+#[test]
+fn try_mkpoint_names_the_coordinate_that_it_cannot_sample() {
+    let message = |low: f64, high: f64| {
+        let b = Bounds {
+            low: Array1::from_vec(vec![0.0, low]),
+            high: Array1::from_vec(vec![1.0, high]),
+            slack: 0.0,
+            dims: 2,
+        };
+        match b.try_mkpoint(&mut rand::rngs::StdRng::seed_from_u64(1)) {
+            Err(Error::OutOfBounds(message)) => message,
+            other => panic!("low[1] = {low} and high[1] = {high} gave {other:?}"),
+        }
+    };
+    for (low, high) in [
+        (0.0, f64::INFINITY),
+        (f64::NEG_INFINITY, 0.0),
+        (f64::INFINITY, f64::INFINITY),
+        (0.0, f64::NAN),
+        (-f64::MAX, f64::MAX),
+        (1.0, 0.0),
+    ] {
+        assert!(message(low, high).starts_with("low[1] and high[1]"));
+    }
+}
+
+#[test]
+fn try_mkpoint_draws_the_points_of_mkpoint() {
+    let b = Bounds::new(
+        Array1::from_vec(vec![-1.0_f64, 2.5, 0.0]),
+        Array1::from_vec(vec![1.0, 2.5, 4.0]),
+        0.0,
+    );
+    let mut rng = rand::rngs::StdRng::seed_from_u64(20);
+    let mut rng_try = rng.clone();
+    for _ in 0..100 {
+        assert_eq!(b.try_mkpoint(&mut rng_try).ok(), Some(b.mkpoint(&mut rng)));
+    }
 }
 
 #[test]
