@@ -1,8 +1,8 @@
-# AGENTS.md
+# Contributor guide
 
 Working notes for changing or scripting against eindir.
 The manual lives in `docs/orgmode/`.
-`llms.txt` indexes it, and `llms-full.txt` has all of it in one file, with this file and the skills.
+`llms.txt` indexes it, and `llms-full.txt` has all of it in one file, with the skills.
 Task guides with scripts that CI runs are under `skills/`.
 
 ## What eindir provides
@@ -101,7 +101,7 @@ pixi run -e docs docbld    # Org to RST (orgbld), then Sphinx HTML in docs/build
 
 `docs/source/*.rst` is generated and ignored by git, so edit the Org files.
 Emacs installs ox-rst from Milkypostman's Emacs Lisp Package Archive (MELPA) the first time, so the first build needs network access.
-After changing the manual, this file or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
+After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
 
 ## Common tasks
 

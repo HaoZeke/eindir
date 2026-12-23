@@ -6,7 +6,7 @@ Each link points at the Org source of a page under `docs/orgmode/` on GitHub. Th
 
 Five pages of the site have Python examples that stop with ImportError. They are the Quickstart page and the Python quickstart, low-discrepancy, GLE and surrogate tutorials. The Python package is narrower than the Rust crate. `eindir` exports `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang` and array API, DLPack and TVM-FFI helpers, and `eindir._core` adds `Bounds`, `PyObjective` and `shifted_low_discrepancy_points`. `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the builtin objective types are Rust-only. The `eindir-python` skill shows the calls that work.
 
-That skill and the three others under `skills/` give worked examples of common tasks, with scripts that CI runs. `AGENTS.md` has the build, test and documentation commands and the mistakes that are easy to make. Both are reproduced at the end of `llms-full.txt`.
+That skill and the three others under `skills/` give worked examples of common tasks, with scripts that CI runs. They are reproduced at the end of `llms-full.txt`. The contributor guide in the repository root has the build, test and documentation commands and the mistakes that are easy to make.
 
 ## Getting started
 
@@ -46,7 +46,6 @@ That skill and the three others under `skills/` give worked examples of common t
 ## Development
 
 - [Best Practices](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/dev/best_practices.org): Use one Objective for every driver, prefer low-discrepancy starts, reuse a fitted GLE drift, use surrogates as objectives or proposals, and keep arrays in one array namespace.
-- [AGENTS.md](https://raw.githubusercontent.com/HaoZeke/eindir/main/AGENTS.md): Build, test and documentation commands, common tasks and pitfalls for working in this repository.
 
 ## Skills
 
@@ -59,4 +58,4 @@ That skill and the three others under `skills/` give worked examples of common t
 
 - [Changelog](https://raw.githubusercontent.com/HaoZeke/eindir/main/CHANGELOG.md): Release notes, newest first.
 - [Code of Conduct](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/code_of_conduct.org): The Contributor Covenant 2.1, as adopted by the project.
-- [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt): The whole manual, AGENTS.md and the skills as one Markdown file.
+- [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt): The whole manual and the skills as one Markdown file.

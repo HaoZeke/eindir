@@ -61,7 +61,7 @@ pixi run -e docs docbld     # Org to RST, then Sphinx HTML in docs/build/
 `docbld` runs `orgbld` (Emacs exports `docs/orgmode/` to `docs/source/`) and installs `sphinx-rustdocgen` into the environment on its first run.
 Keep the build free of Sphinx warnings.
 
-After any change to the Org files, `AGENTS.md` or a skill, regenerate `llms.txt` and `llms-full.txt`.
+After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
 
 ```bash
 python3 scripts/llms/build_llms.py
