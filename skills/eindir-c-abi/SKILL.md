@@ -7,7 +7,7 @@ compatibility: Rust 1.89 or newer with cargo-c 0.10.17 or newer, DLPack 1.0 head
 
 # The C library
 
-The C library exports twenty-one functions: version and ABI queries, the objective handle (`eindir_objective_new`, `_free`, `_dim`, `_has_grad`, `_bounds_low`, `_bounds_high`, `_eval`, `_grad`), the fallible handle (`eindir_try_objective_new`, `_free`, `_dim`, `_has_grad`, `_eval`, `_grad`), semantic descriptors and `eindir_last_error`.
+The C library exports twenty-two functions: version and ABI queries, the objective handle (`eindir_objective_new`, `_free`, `_dim`, `_has_grad`, `_bounds_low`, `_bounds_high`, `_eval`, `_grad`), the fallible handle (`eindir_try_objective_new`, `_free`, `_dim`, `_has_grad`, `_eval`, `_grad`), semantic descriptors, `eindir_last_error` and `eindir_set_last_error`.
 Points, gradients and bounds cross the boundary as DLPack 1.0 `DLManagedTensorVersioned` tensors that the caller owns and lends for the length of one call.
 The C and C++ blocks are excerpts of `assets/objective_demo.c` and `assets/raii_demo.cpp`, which `scripts/build_and_run.py` compiles and runs.
 
@@ -18,7 +18,7 @@ cargo install cargo-c        # once
 cargo cinstall --release --prefix="$PREFIX" --libdir=lib
 ```
 
-This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.<version>` with the links `libeindir_core.so.<major>.<minor>` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
+This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `include/eindir-tvm-ffi.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.<version>` with the links `libeindir_core.so.<major>.<minor>` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
 cargo-c turns on the `capi` feature by itself.
 
 - A plain `cargo build --release` builds `libeindir_core.so` with no `eindir_` symbols at all.
@@ -71,7 +71,9 @@ static struct DLManagedTensorVersioned vector(double *data, int64_t *shape) {
 
 ## Callbacks
 
-`eindir_objective_eval`, `eindir_objective_grad`, `eindir_try_objective_eval`, `eindir_try_objective_grad`, `eindir_objective_bounds_low`, and `eindir_objective_bounds_high` validate that every DLPack tensor argument is 1-D, has length `dim`, lives on `kDLCPU`, uses IEEE-754 `float64` (`kDLFloat`, 64 bits, 1 lane), is contiguous (`strides == NULL` or `strides[0] == 1` for `dim > 1`), and has an aligned, non-overflowing `data + byte_offset`. Callbacks should still honour `byte_offset`:
+`eindir_objective_eval`, `eindir_objective_grad`, `eindir_try_objective_eval`, `eindir_try_objective_grad`, `eindir_objective_bounds_low`, and `eindir_objective_bounds_high` validate that every DLPack tensor argument is 1-D, has length `dim`, lives on `kDLCPU`, uses IEEE-754 `float64` (`kDLFloat`, 64 bits, 1 lane), is contiguous (`strides == NULL` or `strides[0] == 1` for `dim > 1`), and has an aligned, non-overflowing `data + byte_offset`.
+"Tensors on a device" below has the one exception to `kDLCPU`.
+Callbacks should still honour `byte_offset`, and check the length, because the Rust wrappers pass a point of any length:
 
 ```c
 static int is_f64_vector(const struct DLManagedTensorVersioned *t, int64_t n) {
@@ -87,20 +89,27 @@ static double *elements(const struct DLManagedTensorVersioned *t) {
 }
 ```
 
+A callback that fails sets the message for its caller and returns a status:
+
+```c
+    if (xs[0] > 10.0) {
+        eindir_set_last_error("sphere_eval: x[0] is above 10");
+        return EINDIR_INTERNAL_ERROR;
+    }
+```
+
 - The status the callback returns is what `eval` or `grad` returns.
-- A callback cannot set the error message.
-  After a callback fails, `eindir_last_error()` still returns whatever an earlier eindir call left there.
-  Keep your own error state in `user_data`.
+- Without `eindir_set_last_error`, `eindir_last_error()` still returns whatever an earlier eindir call left there.
 - `eindir_last_error()` is per thread, and a successful call does not clear it.
   Read it only right after a call that returned an error status or NULL.
 - Nothing checks `eval_fn`, which must not be NULL.
   `grad_fn` may be NULL: then `eindir_objective_has_grad` returns 0 and `eindir_objective_grad` returns `EINDIR_INVALID_PARAMETER` with "no gradient callback".
 - Rust drivers see a C objective through `EindirObjectiveWrapper` in `src/ffi.rs`.
-  It turns a failed value callback into NaN, returns zeros when there is no gradient callback, and ignores the status of the gradient callback.
+  It turns a failed callback into NaN, and returns zeros when there is no gradient callback.
 
 ## Callbacks that can say why they failed
 
-The callbacks above return one of three statuses and cannot set a message.
+The callbacks above return one of three statuses, and set a message only by a separate call.
 `eindir_try_objective_new` takes `EindirTryEvalFn` and `EindirTryGradFn` callbacks instead, which return an `int32_t` (0 is success, anything else a failure) and write a NUL-terminated message into the `message_out` buffer of `message_cap` bytes that eindir lends them.
 `eindir_try_objective_eval` and `_grad` return the callback's status, copy the message to the buffer you pass (NULL is allowed) and record it for `eindir_last_error()`.
 
@@ -141,6 +150,21 @@ Rust drivers see the new handle through `EindirTryObjectiveWrapper`, whose error
 - When `message_cap` is too small for the escaped message, `eindir_try_objective_eval` and `_grad` cut it before the first UTF-8 sequence, `\xhh` or `\\` that does not fit.
   The buffer never ends in half an escape, and it can stop up to three bytes short of `message_cap - 1`.
   `eindir_last_error()` keeps the whole message.
+
+## Tensors on a device
+
+`eindir_objective_eval` and `_grad` pass `x` and `grad_out` on as they are, so a callback can evaluate a point in device memory where it is.
+The library that has the callback links the runtime of the device, and eindir links none.
+The descriptor of an embedded handle says which tensors the callbacks take, in `tensor_device_type`: a DLPack device type such as `kDLCUDA`, or `EINDIR_TENSOR_DEVICE_ANY` when they read the device from each tensor.
+Zero, or no descriptor, means the CPU.
+
+- eindir refuses a tensor on another device, and a `grad_out` that is not on the device of `x`.
+  Off the CPU it does not check `data`, which is an opaque handle on some devices.
+- The value, the bounds and the `eindir_try_objective_t` callbacks stay on the CPU.
+- Rust drivers pass host arrays, so `EindirObjectiveWrapper` returns NaN for an objective that takes only tensors on another device.
+- `tests/ffi_smoke.c` has an objective on a device in `device_checks`.
+- `eindir-tvm-ffi.hpp` makes an objective from tvm-ffi functions, one for each device type.
+  `tests/tvm_ffi_objective.cpp` uses it, and the bindings page of the manual has a compile line.
 
 ## Ownership
 
@@ -216,6 +240,7 @@ A mismatch sets the message "eindir objective semantic descriptor mismatch" with
 ## C++
 
 `eindir-core.hpp` includes the C header and adds `eindir::version()`, nothing more.
+`eindir-tvm-ffi.hpp` adds `eindir::tvm_ffi_objective()` and needs the headers of tvm-ffi.
 Own handles with `std::unique_ptr`, and hand the context over only once `eindir_objective_new` has succeeded:
 
 ```cpp

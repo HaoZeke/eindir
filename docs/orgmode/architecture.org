@@ -6,7 +6,7 @@
 eindir/
   Cargo.toml          Rust crate (lib + cdylib + staticlib)
   src/                Rust source
-  include/            hand-written C++ companion header
+  include/            hand-written C++ companion headers
   python/eindir/      Python package (mixed maturin layout)
   pytest/             pytest suite
   docs/               this documentation
@@ -26,3 +26,4 @@ The Rust crate produces three artefacts:
 - *C.* =cargo-c= produces =eindir-core.h= and =libeindir_core.{a,so}= with =pkg-config= integration via =eindir-core.pc=.
 - *C++.*
   The generated =eindir-core.h= is usable directly from C++, and the hand-written =include/eindir-core.hpp= adds helpers in =namespace eindir=.
+  =include/eindir-tvm-ffi.hpp= makes objectives from tvm-ffi functions, and only programs that include it need tvm-ffi.

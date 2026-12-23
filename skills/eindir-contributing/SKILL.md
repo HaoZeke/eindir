@@ -16,7 +16,7 @@ It checks the fragments, `llms.txt`, the version copies and your commit subjects
 - Python extension: edit `src/python.rs` and `src/py_objective.rs` (`eindir._core`), then update `pytest/` and `skills/eindir-python/scripts/surface.py`.
 - Pure-Python package: edit `python/eindir/` and its tests in `pytest/`.
 - C ABI: edit `src/ffi.rs`, from which cbindgen writes `eindir-core.h`.
-  `tests/ffi_smoke.c`, `tests/header_check.c`, `tests/header_check.cpp` and `include/eindir-core.hpp` must change with it.
+  `tests/ffi_smoke.c`, `tests/header_check.c`, `tests/header_check.cpp` and the headers in `include/` must change with it.
 - Manual: edit `docs/orgmode/**/*.org`, and regenerate `llms.txt` and `llms-full.txt`.
 - Version: edit `version` in `Cargo.toml` only, as "Version" below explains.
 

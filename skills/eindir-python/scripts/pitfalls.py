@@ -52,6 +52,7 @@ check("Bounds from an int array", lambda: _core.Bounds(np.array([-1]), np.array(
 if tuple(int(p) for p in _core.__version__.split(".")[:2]) >= (0, 8):
     check("Bounds with low > high", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])), raises="ValueError")
     check("Bounds.clip with the wrong length", lambda: bounds.clip(np.array([0.0])), raises="ValueError")
+    check("Bounds with an infinite bound", lambda: _core.Bounds(np.array([0.0]), np.array([np.inf])), raises="ValueError")
     check("Bounds.contains with the wrong length", lambda: bounds.contains(np.array([0.0])), value=lambda r: r is False)
 else:
     check("Bounds with low > high, in 0.5.1", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])))

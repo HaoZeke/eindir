@@ -58,7 +58,7 @@ index = "Overview"
 
 [descriptions]
 architecture = "Describes the repository layout, the three crate types (rlib, cdylib, staticlib) and how the Python, C and C++ bindings are produced."
-bindings = "Describes how the Python wheel, the C library with its header and pkg-config file, and the C++ helper header are built, with Meson and CMake snippets for consumers."
+bindings = "Describes how the Python wheel, the C library with its header and pkg-config file, and the C++ helper headers are built, with Meson and CMake snippets for consumers, and how an objective takes points in device memory from C, C++ and Python."
 changelog = "Release notes, newest first."
 code_of_conduct = "The Contributor Covenant 2.1, as adopted by the project."
 contributing = "Setup, commit types, towncrier fragments, the single version source in Cargo.toml and how to bump it, style and tests."

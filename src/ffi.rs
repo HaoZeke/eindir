@@ -55,7 +55,7 @@ pub const EINDIR_ABI_FAMILY: &[u8] = b"eindir.objective\0";
 /// Major ABI revision; incompatible layout changes increment this value.
 pub const EINDIR_ABI_MAJOR: u32 = 1;
 /// Minor ABI revision; additive compatible changes increment this value.
-pub const EINDIR_ABI_MINOR: u32 = 2;
+pub const EINDIR_ABI_MINOR: u32 = 3;
 /// Revision of the embedded `eindir_objective_t` struct layout.
 pub const EINDIR_OBJECTIVE_LAYOUT: u32 = 3;
 /// Major DLPack specification version required by callbacks.
@@ -69,9 +69,14 @@ pub const EINDIR_ABI_FEATURE_BATCH: u64 = 1 << 1;
 /// Feature bit indicating that fallible callbacks with a status code and a
 /// message are supported (`eindir_try_objective_t`).
 pub const EINDIR_ABI_FEATURE_TRY_CALLBACKS: u64 = 1 << 2;
+/// Feature bit indicating that `eindir_objective_t` takes tensors on the device
+/// its descriptor names, and that `eindir_set_last_error` exists.
+pub const EINDIR_ABI_FEATURE_DEVICE_TENSORS: u64 = 1 << 3;
 /// Full bitset of ABI features supported by this eindir-core build.
-pub const EINDIR_ABI_FEATURES: u64 =
-    EINDIR_ABI_FEATURE_GRADIENT | EINDIR_ABI_FEATURE_BATCH | EINDIR_ABI_FEATURE_TRY_CALLBACKS;
+pub const EINDIR_ABI_FEATURES: u64 = EINDIR_ABI_FEATURE_GRADIENT
+    | EINDIR_ABI_FEATURE_BATCH
+    | EINDIR_ABI_FEATURE_TRY_CALLBACKS
+    | EINDIR_ABI_FEATURE_DEVICE_TENSORS;
 
 /// Objective operation bit indicating that the value callback is available.
 pub const EINDIR_OBJECTIVE_OPERATION_ENERGY: u64 = 1 << 0;
@@ -79,6 +84,9 @@ pub const EINDIR_OBJECTIVE_OPERATION_ENERGY: u64 = 1 << 0;
 pub const EINDIR_OBJECTIVE_OPERATION_FORCES: u64 = 1 << 1;
 /// DLPack device code for CPU tensors.
 pub const EINDIR_TENSOR_DEVICE_CPU: i32 = 1;
+/// Descriptor value for callbacks that take a tensor on any device and read
+/// the device from the tensor. DLPack codes are positive.
+pub const EINDIR_TENSOR_DEVICE_ANY: i32 = -1;
 /// DLPack dtype code for floating-point tensors.
 pub const EINDIR_TENSOR_DTYPE_FLOAT: i32 = 2;
 /// Tensor contract value for compact row-major storage.
@@ -104,7 +112,9 @@ pub struct eindir_objective_descriptor_t {
     pub gradient_sign: i32,
     /// Bitset of supported objective operations.
     pub operations: u64,
-    /// DLPack device type required by callback tensors.
+    /// DLPack device type required by callback tensors:
+    /// `EINDIR_TENSOR_DEVICE_ANY` when the callbacks read it from the tensor,
+    /// and 0 means CPU.
     pub tensor_device_type: i32,
     /// DLPack dtype code required by callback tensors.
     pub tensor_dtype_code: i32,
@@ -161,6 +171,26 @@ pub fn set_last_error(msg: &str) {
 #[unsafe(no_mangle)]
 pub extern "C" fn eindir_last_error() -> *const c_char {
     LAST_ERROR.with(|cell| cell.borrow().as_ptr())
+}
+
+/// Set the message that `eindir_last_error` returns on this thread.
+///
+/// A callback of `eindir_objective_t` calls it before it returns a status other
+/// than `EINDIR_SUCCESS`, so that the caller can read why. The text is copied.
+/// NULL clears the message.
+///
+/// # Safety
+///
+/// `message` must be null or point to a NUL-terminated string that stays
+/// readable for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn eindir_set_last_error(message: *const c_char) {
+    let text = if message.is_null() {
+        CString::default()
+    } else {
+        unsafe { CStr::from_ptr(message) }.to_owned()
+    };
+    LAST_ERROR.with(|cell| *cell.borrow_mut() = text);
 }
 
 fn catch_unwind<F>(f: F) -> eindir_status_t
@@ -329,6 +359,7 @@ fn required_string_matches(actual: *const c_char, required: *const c_char) -> bo
 /// A non-empty string or nonzero scalar in `required` is exact; an empty or
 /// zero field acts as a wildcard. Operation bits are checked as a subset so a
 /// producer may advertise additional capabilities without breaking consumers.
+/// An `actual` with `EINDIR_TENSOR_DEVICE_ANY` satisfies every device.
 ///
 /// # Safety
 ///
@@ -355,6 +386,7 @@ pub unsafe extern "C" fn eindir_objective_descriptor_compatible(
         && (required.gradient_sign == 0 || actual.gradient_sign == required.gradient_sign)
         && actual.operations & required.operations == required.operations
         && (required.tensor_device_type == 0
+            || actual.tensor_device_type == EINDIR_TENSOR_DEVICE_ANY
             || actual.tensor_device_type == required.tensor_device_type)
         && (required.tensor_dtype_code == 0
             || actual.tensor_dtype_code == required.tensor_dtype_code)
@@ -474,26 +506,71 @@ pub(crate) fn bounds_ordered(caller: &str, low: &[f64], high: &[f64]) -> bool {
     true
 }
 
-/// Validate a 1-D CPU contiguous float64 DLPack tensor of length `dim`.
+/// Device type and index of `tensor`, as the integers that DLPack stores.
+///
+/// The enum in `dlpk` lists the device types of one DLPack version. A producer
+/// may send a later code, which that enum cannot hold.
+///
+/// # Safety
+///
+/// `tensor` must point to a readable [`DLManagedTensorVersioned`].
+unsafe fn tensor_device(tensor: *const DLManagedTensorVersioned) -> [i32; 2] {
+    const { assert!(std::mem::size_of::<dlpk::sys::DLDevice>() == 8) };
+    unsafe {
+        (&raw const (*tensor).dl_tensor.device)
+            .cast::<[i32; 2]>()
+            .read()
+    }
+}
+
+/// DLPack's name for a device type, or the number when `dlpk` has no name.
+fn device_name(device: i32) -> String {
+    use dlpk::sys::DLDeviceType::*;
+    [
+        kDLCPU,
+        kDLCUDA,
+        kDLCUDAHost,
+        kDLOpenCL,
+        kDLVulkan,
+        kDLMetal,
+        kDLVPI,
+        kDLROCM,
+        kDLROCMHost,
+        kDLExtDev,
+        kDLCUDAManaged,
+        kDLOneAPI,
+        kDLWebGPU,
+        kDLHexagon,
+        kDLMAIA,
+        kDLTrn,
+    ]
+    .into_iter()
+    .find(|known| *known as i32 == device)
+    .map_or_else(|| device.to_string(), |known| known.to_string())
+}
+
+/// Check everything about a 1-D contiguous float64 DLPack tensor of length
+/// `dim` that holds on every device.
 ///
 /// Rejects a zero or oversized `dim`, a null tensor, a null or negative
-/// shape, a shape other than `[dim]`, a non-CPU device, a dtype other than
-/// IEEE-754 `f64` with one lane, a non-contiguous stride, a null data
-/// pointer, and a `byte_offset` that overflows or is not aligned to `f64`.
-/// Returns the provenance-preserving `*mut f64` pointing to `data + byte_offset`.
+/// shape, a shape other than `[dim]`, a device type other than `device` unless
+/// that is [`EINDIR_TENSOR_DEVICE_ANY`], a dtype other than IEEE-754 `f64` with
+/// one lane, a non-contiguous stride and a null data pointer. It does not
+/// interpret `data`, which is an opaque handle on some devices.
 ///
 /// # Safety
 ///
 /// `tensor` must be null or point to a readable [`DLManagedTensorVersioned`].
 /// When `shape` or `strides` is non-null, the first `i64` there must be
 /// readable.
-pub(crate) unsafe fn validate_f64_1d_tensor(
+unsafe fn check_f64_1d_tensor(
     caller: &str,
     tensor: *const DLManagedTensorVersioned,
     name: &str,
     dim: usize,
-) -> Result<*mut f64, String> {
-    use dlpk::sys::{DLDataTypeCode, DLDeviceType};
+    device: i32,
+) -> Result<(), String> {
+    use dlpk::sys::DLDataTypeCode;
 
     let max_dim = max_f64_dim();
     if dim == 0 || dim > max_dim {
@@ -521,10 +598,12 @@ pub(crate) unsafe fn validate_f64_1d_tensor(
     if shape0 as usize != dim {
         return Err(format!("{caller}: {name} length {shape0} != dim {dim}"));
     }
-    if t.device.device_type != DLDeviceType::kDLCPU {
+    let [actual, _] = unsafe { tensor_device(tensor) };
+    if device != EINDIR_TENSOR_DEVICE_ANY && actual != device {
         return Err(format!(
-            "{caller}: {name} device_type must be kDLCPU, got {}",
-            t.device.device_type
+            "{caller}: {name} device_type must be kDL{}, got {}",
+            device_name(device),
+            device_name(actual)
         ));
     }
     if t.dtype.code != DLDataTypeCode::kDLFloat || t.dtype.bits != 64 || t.dtype.lanes != 1 {
@@ -546,6 +625,26 @@ pub(crate) unsafe fn validate_f64_1d_tensor(
     if t.data.is_null() {
         return Err(format!("{caller}: {name} data is NULL"));
     }
+    Ok(())
+}
+
+/// Validate a 1-D CPU contiguous float64 DLPack tensor of length `dim`.
+///
+/// Rejects what [`check_f64_1d_tensor`] rejects for the CPU, and a
+/// `byte_offset` that overflows or is not aligned to `f64`.
+/// Returns the provenance-preserving `*mut f64` pointing to `data + byte_offset`.
+///
+/// # Safety
+///
+/// The requirements of [`check_f64_1d_tensor`].
+pub(crate) unsafe fn validate_f64_1d_tensor(
+    caller: &str,
+    tensor: *const DLManagedTensorVersioned,
+    name: &str,
+    dim: usize,
+) -> Result<*mut f64, String> {
+    unsafe { check_f64_1d_tensor(caller, tensor, name, dim, EINDIR_TENSOR_DEVICE_CPU) }?;
+    let t = unsafe { &(*tensor).dl_tensor };
     let Ok(byte_offset) = usize::try_from(t.byte_offset) else {
         return Err(format!(
             "{caller}: {name} byte_offset {} does not fit in usize",
@@ -577,6 +676,35 @@ pub(crate) unsafe fn validate_f64_1d_tensor(
         ));
     }
     Ok(start.cast::<f64>())
+}
+
+/// DLPack device type of the tensors that the callbacks of `obj` take: the one
+/// its descriptor names, and the CPU when it names none.
+fn callback_device(obj: &eindir_objective_t) -> i32 {
+    // Safety: a producer keeps its descriptor alive as long as the handle.
+    match unsafe { obj.descriptor.as_ref() } {
+        Some(descriptor) if descriptor.tensor_device_type != 0 => descriptor.tensor_device_type,
+        _ => EINDIR_TENSOR_DEVICE_CPU,
+    }
+}
+
+/// Validate a tensor for the callbacks of `obj` and return its device.
+///
+/// # Safety
+///
+/// The requirements of [`check_f64_1d_tensor`].
+unsafe fn validate_callback_tensor(
+    caller: &str,
+    tensor: *const DLManagedTensorVersioned,
+    name: &str,
+    obj: &eindir_objective_t,
+) -> Result<[i32; 2], String> {
+    unsafe { check_f64_1d_tensor(caller, tensor, name, obj.dim, callback_device(obj)) }?;
+    let device = unsafe { tensor_device(tensor) };
+    if device[0] == EINDIR_TENSOR_DEVICE_CPU {
+        unsafe { validate_f64_1d_tensor(caller, tensor, name, obj.dim) }?;
+    }
+    Ok(device)
 }
 
 /// Copy a 1-D CPU float64 bounds tensor of `dim` finite doubles.
@@ -805,11 +933,16 @@ pub unsafe extern "C" fn eindir_objective_bounds_high(
 
 /// Evaluate the objective at point `x`.
 ///
+/// `x` is a 1-D contiguous float64 tensor of length `dim` on the device that
+/// the descriptor of `obj` names, or on the CPU when it names none. The
+/// callback gets `x` itself, so the data stays on its device; eindir reads
+/// `data` only in tensors of its own.
+///
 /// # Safety
 ///
 /// `obj` must point to a live objective, `x` must be readable by its registered
-/// callback (1-D contiguous CPU float64 tensor of length `dim`), and
-/// `value_out` must point to writable `f64` storage.
+/// callback, and `value_out` must point to writable `f64` storage in host
+/// memory.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_eval(
     obj: *const eindir_objective_t,
@@ -830,8 +963,7 @@ pub unsafe extern "C" fn eindir_objective_eval(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
-        if let Err(msg) = unsafe { validate_f64_1d_tensor("eindir_objective_eval", x, "x", o.dim) }
-        {
+        if let Err(msg) = unsafe { validate_callback_tensor("eindir_objective_eval", x, "x", o) } {
             set_last_error(&msg);
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
@@ -841,13 +973,14 @@ pub unsafe extern "C" fn eindir_objective_eval(
 
 /// Compute the gradient at point `x`.
 ///
+/// `x` follows `eindir_objective_eval`. `grad_out` has the same shape and is
+/// on the same device, so the gradient is written next to its point.
 /// Returns `EINDIR_INVALID_PARAMETER` when no gradient callback was registered.
 ///
 /// # Safety
 ///
-/// `obj` must point to a live objective; `x` and `grad_out` must be 1-D
-/// contiguous CPU float64 tensors of length `dim` satisfying the registered
-/// gradient callback's readable-input and writable-output contracts.
+/// `obj` must point to a live objective; `x` and `grad_out` must satisfy the
+/// registered gradient callback's readable-input and writable-output contracts.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn eindir_objective_grad(
     obj: *const eindir_objective_t,
@@ -868,16 +1001,28 @@ pub unsafe extern "C" fn eindir_objective_grad(
             return eindir_status_t::EINDIR_INVALID_PARAMETER;
         }
         let o = unsafe { &*obj };
-        if let Err(msg) = unsafe { validate_f64_1d_tensor("eindir_objective_grad", x, "x", o.dim) }
-        {
-            set_last_error(&msg);
-            return eindir_status_t::EINDIR_INVALID_PARAMETER;
-        }
-        if let Err(msg) =
-            unsafe { validate_f64_1d_tensor("eindir_objective_grad", grad_out, "grad_out", o.dim) }
-        {
-            set_last_error(&msg);
-            return eindir_status_t::EINDIR_INVALID_PARAMETER;
+        let devices = unsafe {
+            validate_callback_tensor("eindir_objective_grad", x, "x", o).and_then(|on| {
+                validate_callback_tensor("eindir_objective_grad", grad_out, "grad_out", o)
+                    .map(|out| (on, out))
+            })
+        };
+        match devices {
+            Ok((on, out)) if on == out => {}
+            Ok((on, out)) => {
+                set_last_error(&format!(
+                    "eindir_objective_grad: grad_out is on {} {} and x is on {} {}",
+                    device_name(out[0]),
+                    out[1],
+                    device_name(on[0]),
+                    on[1]
+                ));
+                return eindir_status_t::EINDIR_INVALID_PARAMETER;
+            }
+            Err(msg) => {
+                set_last_error(&msg);
+                return eindir_status_t::EINDIR_INVALID_PARAMETER;
+            }
         }
         match o.grad_fn {
             Some(gf) => unsafe { gf(o.user_data, x, grad_out) },
@@ -918,6 +1063,10 @@ use crate::{Bounds, DifferentiableObjective, Objective};
 use ndarray::{Array1, ArrayView1};
 
 /// Rust-side view over a C objective, implementing Objective/Gradient.
+///
+/// A failed callback is NaN. So is every call to an objective that takes
+/// tensors on another device than the CPU, because the traits pass host arrays;
+/// [`eindir_last_error`] then names the device.
 pub struct EindirObjectiveWrapper<'a> {
     obj: &'a eindir_objective_t,
     bounds: Bounds<f64>,
@@ -938,6 +1087,19 @@ impl<'a> EindirObjectiveWrapper<'a> {
             ),
         }
     }
+
+    /// Whether the callbacks take host arrays. Sets the last error if not.
+    fn takes_host_arrays(&self) -> bool {
+        let device = callback_device(self.obj);
+        let host = matches!(device, EINDIR_TENSOR_DEVICE_CPU | EINDIR_TENSOR_DEVICE_ANY);
+        if !host {
+            set_last_error(&format!(
+                "EindirObjectiveWrapper: the objective takes tensors on {}, not host arrays",
+                device_name(device)
+            ));
+        }
+        host
+    }
 }
 
 impl Objective<f64> for EindirObjectiveWrapper<'_> {
@@ -950,6 +1112,9 @@ impl Objective<f64> for EindirObjectiveWrapper<'_> {
     }
 
     fn eval(&self, x: ArrayView1<f64>) -> f64 {
+        if !self.takes_host_arrays() {
+            return f64::NAN;
+        }
         let mut data = x.to_owned();
         let len = data.len();
         let tensor = unsafe { create_borrowed_f64_1d(data.as_mut_ptr(), len) };
@@ -971,6 +1136,9 @@ impl Gradient<f64> for EindirObjectiveWrapper<'_> {
             Some(gf) => gf,
             None => return Array1::zeros(self.obj.dim),
         };
+        if !self.takes_host_arrays() {
+            return Array1::from_elem(self.obj.dim, f64::NAN);
+        }
         let mut x_data = x.to_owned();
         let len = x_data.len();
         let x_tensor = unsafe { create_borrowed_f64_1d(x_data.as_mut_ptr(), len) };
@@ -978,10 +1146,13 @@ impl Gradient<f64> for EindirObjectiveWrapper<'_> {
         let mut grad_data = vec![0.0f64; self.obj.dim];
         let grad_tensor = unsafe { create_borrowed_f64_1d(grad_data.as_mut_ptr(), self.obj.dim) };
 
-        let _status = unsafe { grad_fn(self.obj.user_data, x_tensor, grad_tensor) };
+        let status = unsafe { grad_fn(self.obj.user_data, x_tensor, grad_tensor) };
         unsafe {
             tensor_free(x_tensor);
             tensor_free(grad_tensor);
+        }
+        if status != eindir_status_t::EINDIR_SUCCESS {
+            return Array1::from_elem(self.obj.dim, f64::NAN);
         }
         Array1::from_vec(grad_data)
     }
@@ -1029,6 +1200,7 @@ mod tests {
         assert!(stamp.features & EINDIR_ABI_FEATURE_GRADIENT != 0);
         assert!(stamp.features & EINDIR_ABI_FEATURE_BATCH != 0);
         assert!(stamp.features & EINDIR_ABI_FEATURE_TRY_CALLBACKS != 0);
+        assert!(stamp.features & EINDIR_ABI_FEATURE_DEVICE_TENSORS != 0);
     }
 
     #[test]
@@ -1051,6 +1223,7 @@ mod tests {
             EINDIR_ABI_FEATURE_GRADIENT,
             EINDIR_ABI_FEATURE_BATCH,
             EINDIR_ABI_FEATURE_TRY_CALLBACKS,
+            EINDIR_ABI_FEATURE_DEVICE_TENSORS,
             EINDIR_ABI_FEATURE_GRADIENT | EINDIR_ABI_FEATURE_BATCH,
             EINDIR_ABI_FEATURES,
         ] {
@@ -1141,7 +1314,7 @@ mod tests {
             (
                 "next reserved feature bit",
                 eindir_abi_stamp_t {
-                    features: EINDIR_ABI_FEATURES | (1 << 3),
+                    features: EINDIR_ABI_FEATURES | (1 << 4),
                     ..base
                 },
             ),
@@ -1176,6 +1349,7 @@ mod tests {
         assert!(section.contains("\"gradient\""));
         assert!(section.contains("\"batch\""));
         assert!(section.contains("\"try_callbacks\""));
+        assert!(section.contains("\"device_tensors\""));
     }
 
     #[test]
@@ -1210,6 +1384,37 @@ mod tests {
             unsafe { eindir_objective_descriptor_compatible(&actual, &required) },
             0
         );
+    }
+
+    #[test]
+    fn a_descriptor_for_every_device_satisfies_each_one() {
+        let compatible = |offered: i32, wanted: i32| {
+            let actual = tensors_on(offered);
+            let required = tensors_on(wanted);
+            unsafe { eindir_objective_descriptor_compatible(&actual, &required) }
+        };
+        assert_eq!(compatible(CUDA, CUDA), 1);
+        assert_eq!(compatible(CUDA, 0), 1);
+        assert_eq!(compatible(CUDA, EINDIR_TENSOR_DEVICE_CPU), 0);
+        for wanted in [
+            0,
+            EINDIR_TENSOR_DEVICE_CPU,
+            CUDA,
+            NOT_IN_DLPK,
+            EINDIR_TENSOR_DEVICE_ANY,
+        ] {
+            assert_eq!(compatible(EINDIR_TENSOR_DEVICE_ANY, wanted), 1);
+        }
+        // Callbacks for one device do not satisfy a caller that has several.
+        assert_eq!(compatible(CUDA, EINDIR_TENSOR_DEVICE_ANY), 0);
+    }
+
+    #[test]
+    fn a_callback_can_set_and_clear_the_last_error() {
+        unsafe { eindir_set_last_error(c"the device is out of memory".as_ptr()) };
+        assert_eq!(last_error(), "the device is out of memory");
+        unsafe { eindir_set_last_error(std::ptr::null()) };
+        assert_eq!(last_error(), "");
     }
 
     unsafe extern "C" fn sum_eval(
@@ -1423,6 +1628,7 @@ mod tests {
         bits: u8,
         lanes: u16,
         byte_offset: u64,
+        device_id: i32,
     }
 
     impl Spec {
@@ -1439,6 +1645,18 @@ mod tests {
                 bits: 64,
                 lanes: 1,
                 byte_offset: 0,
+                device_id: 0,
+            }
+        }
+
+        /// A vector of `dim` doubles in [`FarMemory`] under `handle`.
+        fn far(handle: usize, dim: usize, device: DLDeviceType, device_id: i32) -> Self {
+            Self {
+                data: std::ptr::without_provenance_mut(handle),
+                shape: dim as i64,
+                device,
+                device_id,
+                ..Self::f64(&mut [])
             }
         }
 
@@ -1452,7 +1670,7 @@ mod tests {
                     data: self.data.cast(),
                     device: DLDevice {
                         device_type: self.device,
-                        device_id: 0,
+                        device_id: self.device_id,
                     },
                     ndim: self.ndim,
                     dtype: DLDataType {
@@ -1802,5 +2020,306 @@ mod tests {
         assert!(last_error().contains("strides must be NULL or 1"));
 
         unsafe { eindir_objective_free(obj) };
+    }
+
+    const CUDA: i32 = DLDeviceType::kDLCUDA as i32;
+    /// A device code that the enum in `dlpk` does not have.
+    const NOT_IN_DLPK: i32 = 99;
+
+    /// Memory that the host cannot read. A tensor there carries a small integer
+    /// as `data`, so code that takes it for an address faults.
+    #[derive(Default)]
+    struct FarMemory {
+        buffers: RefCell<Vec<Vec<f64>>>,
+        devices: RefCell<Vec<[i32; 2]>>,
+    }
+
+    impl FarMemory {
+        fn store(&self, values: &[f64]) -> usize {
+            self.buffers.borrow_mut().push(values.to_vec());
+            self.buffers.borrow().len()
+        }
+
+        fn load(&self, handle: usize) -> Vec<f64> {
+            self.buffers.borrow()[handle - 1].clone()
+        }
+    }
+
+    /// The sum of squares of a point in far memory or in host memory.
+    unsafe extern "C" fn far_eval(
+        memory: *mut c_void,
+        x: *const DLManagedTensorVersioned,
+        out: *mut f64,
+    ) -> eindir_status_t {
+        let memory = unsafe { &*memory.cast::<FarMemory>() };
+        let on = unsafe { tensor_device(x) };
+        memory.devices.borrow_mut().push(on);
+        let t = unsafe { &(*x).dl_tensor };
+        let point = if on[0] == EINDIR_TENSOR_DEVICE_CPU {
+            unsafe { std::slice::from_raw_parts(t.data.cast::<f64>(), *t.shape as usize) }.to_vec()
+        } else {
+            memory.load(t.data.addr())
+        };
+        unsafe { *out = point.iter().map(|v| v * v).sum() };
+        eindir_status_t::EINDIR_SUCCESS
+    }
+
+    /// Its gradient, both tensors in far memory.
+    unsafe extern "C" fn far_grad(
+        memory: *mut c_void,
+        x: *const DLManagedTensorVersioned,
+        grad_out: *mut DLManagedTensorVersioned,
+    ) -> eindir_status_t {
+        let memory = unsafe { &*memory.cast::<FarMemory>() };
+        memory
+            .devices
+            .borrow_mut()
+            .extend(unsafe { [tensor_device(x), tensor_device(grad_out)] });
+        let [x, out] = unsafe {
+            [
+                (*x).dl_tensor.data.addr(),
+                (*grad_out).dl_tensor.data.addr(),
+            ]
+        };
+        let gradient = memory.load(x).iter().map(|v| 2.0 * v).collect();
+        memory.buffers.borrow_mut()[out - 1] = gradient;
+        eindir_status_t::EINDIR_SUCCESS
+    }
+
+    fn tensors_on(device: i32) -> eindir_objective_descriptor_t {
+        eindir_objective_descriptor_t {
+            schema_id: c"eindir.objective-descriptor.v1".as_ptr(),
+            producer_id: c"test".as_ptr(),
+            length_unit: c"angstrom".as_ptr(),
+            energy_unit: c"eV".as_ptr(),
+            energy_sign: 1,
+            gradient_sign: 1,
+            operations: EINDIR_OBJECTIVE_OPERATION_ENERGY | EINDIR_OBJECTIVE_OPERATION_FORCES,
+            tensor_device_type: device,
+            tensor_dtype_code: EINDIR_TENSOR_DTYPE_FLOAT,
+            tensor_dtype_bits: 64,
+            tensor_dtype_lanes: 1,
+            tensor_layout: EINDIR_TENSOR_LAYOUT_CONTIGUOUS,
+            callback_lifetime: EINDIR_CALLBACK_LIFETIME_BORROWED_SYNC,
+        }
+    }
+
+    /// Runs `check` on an embedded two-dimensional objective in far memory.
+    fn with_far_objective(
+        descriptor: Option<&eindir_objective_descriptor_t>,
+        check: impl FnOnce(&eindir_objective_t, &FarMemory),
+    ) {
+        let memory = FarMemory::default();
+        let (mut low, mut high) = valid_pair();
+        let objective = eindir_objective_t {
+            dim: 2,
+            low: low.as_mut_ptr(),
+            high: high.as_mut_ptr(),
+            eval_fn: far_eval,
+            grad_fn: Some(far_grad),
+            user_data: (&raw const memory).cast_mut().cast(),
+            free_fn: None,
+            descriptor: descriptor.map_or(std::ptr::null(), |d| d),
+        };
+        check(&objective, &memory);
+    }
+
+    #[test]
+    fn an_objective_on_a_device_gets_its_tensors_there() {
+        with_far_objective(Some(&tensors_on(CUDA)), |objective, memory| {
+            let gradient = memory.store(&[0.0, 0.0]);
+            let mut x = Spec::far(memory.store(&[3.0, -4.0]), 2, DLDeviceType::kDLCUDA, 1);
+            let mut out = Spec::far(gradient, 2, DLDeviceType::kDLCUDA, 1);
+            assert_eq!(eval(objective, &x.managed()), Ok(25.0));
+            assert_eq!(grad(objective, &x.managed(), &mut out.managed()), Ok(()));
+            assert_eq!(memory.load(gradient), [6.0, -8.0]);
+            assert_eq!(*memory.devices.borrow(), [[CUDA, 1]; 3]);
+        });
+    }
+
+    #[test]
+    fn a_tensor_on_another_device_does_not_reach_the_callbacks() {
+        with_far_objective(Some(&tensors_on(CUDA)), |objective, memory| {
+            let mut host = [3.0, -4.0];
+            let mut x = Spec::f64(&mut host);
+            let refusal = "x device_type must be kDLCUDA, got CPU";
+            assert_refused(eval(objective, &x.managed()), refusal);
+            let handle = memory.store(&[0.0, 0.0]);
+            let mut out = Spec::far(handle, 2, DLDeviceType::kDLCUDA, 0);
+            assert_refused(grad(objective, &x.managed(), &mut out.managed()), refusal);
+            assert_refused(
+                grad(objective, &out.managed(), &mut x.managed()),
+                "grad_out device_type must be kDLCUDA, got CPU",
+            );
+            assert!(memory.devices.borrow().is_empty());
+        });
+        // No descriptor, or one that names no device, means the CPU.
+        for descriptor in [None, Some(&tensors_on(0))] {
+            with_far_objective(descriptor, |objective, memory| {
+                let handle = memory.store(&[3.0, -4.0]);
+                let mut x = Spec::far(handle, 2, DLDeviceType::kDLCUDA, 0);
+                assert_refused(
+                    eval(objective, &x.managed()),
+                    "x device_type must be kDLCPU, got CUDA",
+                );
+                assert!(memory.devices.borrow().is_empty());
+            });
+        }
+    }
+
+    #[test]
+    fn a_gradient_is_written_on_the_device_of_its_point() {
+        with_far_objective(
+            Some(&tensors_on(EINDIR_TENSOR_DEVICE_ANY)),
+            |objective, memory| {
+                let mut x = Spec::far(memory.store(&[3.0, -4.0]), 2, DLDeviceType::kDLCUDA, 1);
+                let handle = memory.store(&[0.0, 0.0]);
+                let mut out = Spec::far(handle, 2, DLDeviceType::kDLCUDA, 0);
+                assert_refused(
+                    grad(objective, &x.managed(), &mut out.managed()),
+                    "grad_out is on CUDA 0 and x is on CUDA 1",
+                );
+                let mut host = [0.0, 0.0];
+                let mut out = Spec::f64(&mut host);
+                assert_refused(
+                    grad(objective, &x.managed(), &mut out.managed()),
+                    "grad_out is on CPU 0 and x is on CUDA 1",
+                );
+                assert!(memory.devices.borrow().is_empty());
+            },
+        );
+    }
+
+    #[test]
+    fn a_tensor_without_memory_is_refused_on_every_device() {
+        with_far_objective(Some(&tensors_on(CUDA)), |objective, memory| {
+            let mut x = Spec::far(0, 2, DLDeviceType::kDLCUDA, 0);
+            assert_refused(eval(objective, &x.managed()), "x data is NULL");
+            assert!(memory.devices.borrow().is_empty());
+        });
+    }
+
+    #[test]
+    fn an_objective_for_every_device_reads_the_device_from_the_tensor() {
+        with_far_objective(
+            Some(&tensors_on(EINDIR_TENSOR_DEVICE_ANY)),
+            |objective, memory| {
+                let mut host = [1.0, 2.0];
+                let mut x = Spec::f64(&mut host);
+                assert_eq!(eval(objective, &x.managed()), Ok(5.0));
+                // The CPU checks still hold there.
+                x.byte_offset = 1;
+                assert_refused(eval(objective, &x.managed()), "is not aligned");
+
+                let mut x = Spec::far(memory.store(&[3.0, -4.0]), 2, DLDeviceType::kDLCUDA, 1);
+                let mut far = x.managed();
+                assert_eq!(eval(objective, &far), Ok(25.0));
+                // The enum cannot hold this code, so it is written in place and
+                // read only through pointers.
+                let far = &raw mut far;
+                unsafe {
+                    (&raw mut (*far).dl_tensor.device)
+                        .cast::<i32>()
+                        .write(NOT_IN_DLPK)
+                };
+                assert_eq!(eval(objective, far), Ok(25.0));
+                assert_eq!(
+                    *memory.devices.borrow(),
+                    [[EINDIR_TENSOR_DEVICE_CPU, 0], [CUDA, 1], [NOT_IN_DLPK, 1]]
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn a_device_code_without_a_name_is_reported_as_a_number() {
+        with_far_objective(Some(&tensors_on(CUDA)), |objective, memory| {
+            let mut x = Spec::far(memory.store(&[3.0, -4.0]), 2, DLDeviceType::kDLCUDA, 0);
+            let mut far = x.managed();
+            let far = &raw mut far;
+            unsafe {
+                (&raw mut (*far).dl_tensor.device)
+                    .cast::<i32>()
+                    .write(NOT_IN_DLPK)
+            };
+            assert_refused(
+                eval(objective, far),
+                "x device_type must be kDLCUDA, got 99",
+            );
+        });
+    }
+
+    #[test]
+    fn the_rust_view_is_nan_for_an_objective_on_a_device() {
+        with_far_objective(Some(&tensors_on(CUDA)), |objective, memory| {
+            let view = unsafe { EindirObjectiveWrapper::new(objective) };
+            let x = ndarray::array![3.0, -4.0];
+            assert!(view.eval(x.view()).is_nan());
+            assert!(
+                last_error().contains("takes tensors on CUDA"),
+                "{}",
+                last_error()
+            );
+            assert!(view.grad(x.view()).iter().all(|g| g.is_nan()));
+            assert!(memory.devices.borrow().is_empty());
+        });
+        with_far_objective(
+            Some(&tensors_on(EINDIR_TENSOR_DEVICE_ANY)),
+            |objective, _| {
+                let view = unsafe { EindirObjectiveWrapper::new(objective) };
+                assert_eq!(view.eval(ndarray::array![3.0, -4.0].view()), 25.0);
+            },
+        );
+    }
+
+    #[test]
+    fn a_failed_gradient_callback_is_nan_in_rust() {
+        unsafe extern "C" fn fails(
+            _memory: *mut c_void,
+            _x: *const DLManagedTensorVersioned,
+            _grad_out: *mut DLManagedTensorVersioned,
+        ) -> eindir_status_t {
+            eindir_status_t::EINDIR_INTERNAL_ERROR
+        }
+        with_far_objective(None, |objective, _| {
+            let objective = eindir_objective_t {
+                grad_fn: Some(fails),
+                ..unsafe { std::ptr::read(objective) }
+            };
+            let view = unsafe { EindirObjectiveWrapper::new(&objective) };
+            let gradient = view.grad(ndarray::array![3.0, -4.0].view());
+            assert_eq!(gradient.len(), 2);
+            assert!(gradient.iter().all(|g| g.is_nan()), "{gradient}");
+        });
+    }
+
+    fn eval(
+        objective: *const eindir_objective_t,
+        x: *const DLManagedTensorVersioned,
+    ) -> Result<f64, String> {
+        let mut value = f64::NAN;
+        match unsafe { eindir_objective_eval(objective, x, &mut value) } {
+            eindir_status_t::EINDIR_SUCCESS => Ok(value),
+            _ => Err(last_error()),
+        }
+    }
+
+    fn grad(
+        objective: *const eindir_objective_t,
+        x: *const DLManagedTensorVersioned,
+        grad_out: *mut DLManagedTensorVersioned,
+    ) -> Result<(), String> {
+        match unsafe { eindir_objective_grad(objective, x, grad_out) } {
+            eindir_status_t::EINDIR_SUCCESS => Ok(()),
+            _ => Err(last_error()),
+        }
+    }
+
+    fn assert_refused<T: std::fmt::Debug>(outcome: Result<T, String>, reason: &str) {
+        let message = outcome.expect_err(reason);
+        assert!(
+            message.contains(reason),
+            "{message:?} does not contain {reason:?}"
+        );
     }
 }

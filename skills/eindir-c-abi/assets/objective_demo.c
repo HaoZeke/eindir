@@ -69,6 +69,10 @@ static enum eindir_status_t sphere_eval(void *user_data,
         return EINDIR_INVALID_PARAMETER;
     }
     xs = elements(x);
+    if (xs[0] > 10.0) {
+        eindir_set_last_error("sphere_eval: x[0] is above 10");
+        return EINDIR_INTERNAL_ERROR;
+    }
     for (i = 0; i < DIM; ++i) {
         sum += (xs[i] - s->centre[i]) * (xs[i] - s->centre[i]);
     }
@@ -249,6 +253,10 @@ int main(void) {
     CHECK(strcmp(eindir_last_error(), message) == 0,
           "a failing callback leaves the last error in place");
     eindir_objective_free(refusing);
+    CHECK(eindir_objective_eval(obj, &far_t, &f) == EINDIR_INTERNAL_ERROR &&
+              strcmp(eindir_last_error(), "sphere_eval: x[0] is above 10") == 0,
+          "a failing callback can set the last error itself");
+    printf("failing callback: %s\n", eindir_last_error());
 
     plain = eindir_objective_new(DIM, &low_t, &high_t, sphere_eval, NULL,
                                  &plain_ctx, NULL);

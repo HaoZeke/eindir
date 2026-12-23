@@ -24,6 +24,7 @@ Bindings:
   It covers much less than the crate, and the pitfalls below say what it lacks.
 - C: `libeindir_core` and `eindir-core.h`, built with the `capi` feature.
   C++ uses the same header, plus `include/eindir-core.hpp`.
+  `include/eindir-tvm-ffi.hpp` makes objectives from tvm-ffi functions, and `TvmFfiObjective` does so in Python.
 
 ## Layout
 
@@ -31,8 +32,8 @@ Bindings:
 - `src/`: the Rust sources, with the fallible traits in `fallible.rs`, the C ABI in `ffi.rs` and its fallible callbacks in `ffi_try.rs` and the `_core` extension in `python.rs` and `py_objective.rs`.
 - `python/eindir/`: the pure-Python package (`NumLimit`, `ObjectiveFunction`, array API helpers, `viz`).
 - `pytest/`: the pytest suite.
-- `tests/`: Rust integration tests, `ffi_smoke.c`, `header_check.c` and `header_check.cpp`.
-- `include/`: `eindir-core.hpp`.
+- `tests/`: Rust integration tests, `ffi_smoke.c`, `header_check.c`, `header_check.cpp` and `tvm_ffi_objective.cpp`.
+- `include/`: `eindir-core.hpp` and `eindir-tvm-ffi.hpp`.
 - `examples/`: `batch_scale.rs`, which times `eval_batch_parallel` against the thread count.
 - `cbindgen.toml`, `meson.build`, `CMakeLists.txt`: header generation and glue for C and C++ consumers.
 - `docs/orgmode/`: the manual sources in Org, with the Sphinx settings in `docs/source/conf.py`.
@@ -71,13 +72,14 @@ cargo fmt --all -- --check
 cargo clippy --all-features --all-targets -- -D warnings
 cargo test
 cargo test --all-features
-python -m pip install "maturin>=1.5,<2" pytest numpy
+python -m pip install "maturin>=1.5,<2" pytest numpy apache-tvm-ffi==0.1.16
 maturin develop --features python && pytest pytest/
 tools/check-version-drift.sh             # needs cogapp: python3 -m pip install cogapp==3.6.0
 ```
 
-Pytest skips one test unless `array-api-strict` is installed.
+Pytest skips one test unless `array-api-strict` is installed, and those that call tvm-ffi unless `apache-tvm-ffi` is.
 The `ffi-smoke` job installs the C library with cargo-c and runs `tests/ffi_smoke.c` under valgrind.
+It also runs `tests/tvm_ffi_objective.cpp`, with the headers and the library from the `apache-tvm-ffi` wheel.
 The C ABI skill script does the same for its examples.
 
 `.github/workflows/skills.yml` runs these.
@@ -130,8 +132,8 @@ Python, each reproduced by `skills/eindir-python/scripts/pitfalls.py`:
   `eindir._core.Bounds` and `PyObjective` exist, but `eindir.Bounds` does not.
 - Read the version from `eindir._core.__version__`, since `eindir.__version__` does not exist.
 - `_core` takes contiguous float64 NumPy arrays only: lists, integer arrays and strided views raise TypeError.
-- `_core.Bounds` with `low > high` and `Bounds.clip` with a point of the wrong length raise ValueError.
-  eindir 0.5.1, the release before 0.8.0 on PyPI, checks neither: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
+- `_core.Bounds` with `low > high` or a bound that is not finite, and `Bounds.clip` with a point of the wrong length, raise ValueError.
+  eindir 0.5.1, the release before 0.8.0 on PyPI, checks none of this: `_core.Bounds` accepts `low > high`, and `contains` and `clip` look only at the coordinates the point has.
 - A `PyObjective` called from another thread panics.
   The panic reaches Python as `pyo3_runtime.PanicException`, which derives from BaseException, so `except Exception` misses it.
 - `PyObjective.eval` does not check the length of the point, and `PyObjective.grad` without `grad_fn` raises ValueError.
@@ -158,8 +160,10 @@ C (see `skills/eindir-c-abi/`):
   Install with `cargo cinstall` and link the prefix.
 - Ubuntu's `libdlpack-dev` is DLPack 0.6, which lacks `DLManagedTensorVersioned`.
   Use the v1.0 headers pinned in `ci.yml`.
-- The `eval` and `grad` functions check every tensor (1-D, `dim` contiguous float64 values on the CPU) before they call back, and set `eindir_last_error()` when they refuse one.
-  A failing `eindir_objective_t` callback leaves `eindir_last_error()` as it was.
+- The `eval` and `grad` functions check every tensor before they call back, and set `eindir_last_error()` when they refuse one.
+  It must be 1-D, with `dim` contiguous float64 values, on the device in the objective's descriptor or, without a descriptor, on the CPU.
+  The Rust wrappers do not check the length of the point that they pass.
+  A failing `eindir_objective_t` callback leaves `eindir_last_error()` as it was unless it calls `eindir_set_last_error()`.
   A failing `eindir_try_objective_t` callback sets it to the callback's message.
   A success clears it in neither case.
 - `eindir_try_objective_t` is a separate handle with callbacks that return an `int32_t` status and write a message.

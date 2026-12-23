@@ -13,7 +13,7 @@ The Python surface is two modules:
 
 | Module | Names |
 |---|---|
-| `eindir` | `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang`, and array API, DLPack and TVM-FFI helpers |
+| `eindir` | `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang`, array API, DLPack and TVM-FFI helpers, and `TvmFfiObjective` |
 | `eindir._core` (Rust) | `Bounds`, `PyObjective`, `FPair`, `low_discrepancy_points`, `shifted_low_discrepancy_points`, `__version__` |
 
 The rest of the crate has no Python binding: `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, `AdditiveSurrogate`, `ChebyshevSurrogate`, `ReducedObjective`, the `Objective` trait, `FiniteDiffGradient`, `AnalyticGradient` and the builtin objective types (`Rastrigin`, `Rosenbrock`, `Ackley`, `StybTang2D`).
