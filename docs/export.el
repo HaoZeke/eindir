@@ -14,6 +14,12 @@
 (require 'ox-rst)
 (require 'ox-publish)
 
+;; ox-rst links another page as `text <page.rst>`_, a file that the built site
+;; does not have. The :doc: role finds the page, and Sphinx warns if there is none.
+(defun eindir-link-page (link _backend _info)
+  (replace-regexp-in-string "`\\([^`<]+\\) <\\([^>]+\\)\\.rst>`_" ":doc:`\\1 <\\2>`" link))
+(add-to-list 'org-export-filter-link-functions #'eindir-link-page)
+
 ;; Define the Publishing Project
 (setq org-publish-project-alist
       '(("sphinx-rst"
