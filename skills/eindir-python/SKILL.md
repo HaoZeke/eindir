@@ -2,7 +2,7 @@
 name: eindir-python
 description: Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an example from the eindir manual fails with ImportError, or when an eindir call raises TypeError, ValueError or PanicException.
 license: See LICENSE in the eindir repository
-compatibility: Python 3.10 or newer with eindir and NumPy, from PyPI (`pip install eindir`) or from a checkout with `maturin develop --features python`, which needs Rust 1.88 or newer.
+compatibility: Python 3.10 or newer with eindir and NumPy, from PyPI (`pip install eindir`) or from a checkout with `maturin develop --features python`, which needs Rust 1.89 or newer.
 ---
 
 # eindir from Python

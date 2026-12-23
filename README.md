@@ -89,7 +89,7 @@ Its sources are the Org files in `docs/orgmode/`, and `pixi run -e docs docbld` 
 
 ## Development
 
-The crate needs Rust 1.88 or newer (edition 2024).
+The crate needs Rust 1.89 or newer (edition 2024).
 The tests as CI runs them, with the Python steps in a virtualenv:
 
 ``` sh

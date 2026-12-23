@@ -2,7 +2,7 @@
 name: eindir-rust
 description: Write Rust against the eindir-core crate. Implement the Objective trait on box Bounds, draw Halton start points, evaluate batches in parallel, and supply gradients (analytic, central finite differences or forward-mode autodiff). Covers the builtin test objectives, the generalized Langevin equation (GLE) thermostat with coloured noise built from the optimal-sampling drift, and fitting and sampling the additive Chebyshev surrogate. Use for the GLE thermostat and the surrogates, which have no Python binding, when the eindir manual's Python examples for them fail, or when eindir-core does not build or panics.
 license: See LICENSE in the eindir repository
-compatibility: Rust 1.88 or newer (edition 2024) with cargo. The example script needs Python 3.11 or newer, rustfmt, clippy and crates.io access the first time.
+compatibility: Rust 1.89 or newer (edition 2024) with cargo. The example script needs Python 3.11 or newer, rustfmt, clippy and crates.io access the first time.
 ---
 
 # eindir-core from Rust
@@ -21,8 +21,8 @@ rand = "0.9"
 
 crates.io releases can lag the main branch, so compare `cargo info eindir-core` with `version` in the repository's `Cargo.toml` before choosing one.
 
-The crate uses edition 2024 and `rust-version = "1.88"`.
-An older cargo stops at the manifest with "feature `edition2024` is required".
+The crate uses edition 2024 and `rust-version = "1.89"`.
+Cargo 1.85 to 1.88 refuses to build it with "requires rustc 1.89", and an older cargo stops at the manifest with "feature `edition2024` is required".
 With rustup, use `rustup run stable cargo ...` or set `RUSTUP_TOOLCHAIN=stable`.
 
 ## An objective

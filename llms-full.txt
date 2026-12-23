@@ -897,7 +897,7 @@ Maintainers may clarify expectations, moderate discussions, or restrict particip
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/skills/eindir-c-abi/SKILL.md
 
-Build and install the eindir C library, link C or C++ programs to it, and define objectives in C with DLPack 1.0 tensors that Rust drivers can call. Use when compiling against eindir-core.h or eindir-core.hpp, writing eval or gradient callbacks, embedding eindir_objective_t in another library's struct, checking ABI compatibility or semantic descriptors, or when a program fails to start because libeindir_core.so.0.8 is missing.
+Build and install the eindir C library, link C or C++ programs to it, and define objectives in C with DLPack 1.0 tensors that Rust drivers can call. Use when compiling against eindir-core.h or eindir-core.hpp, writing eval or gradient callbacks, embedding eindir_objective_t in another library's struct, checking ABI compatibility or semantic descriptors, or when a program fails to start because the loader cannot find libeindir_core.so.
 
 The C library exports twenty-one functions: version and ABI queries, the objective handle (`eindir_objective_new`, `_free`, `_dim`, `_has_grad`, `_bounds_low`, `_bounds_high`, `_eval`, `_grad`), the fallible handle (`eindir_try_objective_new`, `_free`, `_dim`, `_has_grad`, `_eval`, `_grad`), semantic descriptors and `eindir_last_error`.
 Points, gradients and bounds cross the boundary as DLPack 1.0 `DLManagedTensorVersioned` tensors that the caller owns and lends for the length of one call.
@@ -910,19 +910,19 @@ cargo install cargo-c        # once
 cargo cinstall --release --prefix="$PREFIX" --libdir=lib
 ```
 
-This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.0.8.1` with the links `libeindir_core.so.0.8` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
+This installs `include/eindir-core.h`, `include/eindir-core.hpp`, `lib/libeindir_core.a`, `lib/libeindir_core.so.<version>` with the links `libeindir_core.so.<major>.<minor>` and `libeindir_core.so`, and `lib/pkgconfig/eindir-core.pc`.
 cargo-c turns on the `capi` feature by itself.
 
 - A plain `cargo build --release` builds `libeindir_core.so` with no `eindir_` symbols at all.
   Add `--features capi`.
-- `cargo cbuild --release` leaves the header and libraries under `target/<host triple>/release/`, but that `libeindir_core.so` has the soname `libeindir_core.so.0.8` and nothing of that name sits next to it.
-  A program linked there fails to start with `error while loading shared libraries: libeindir_core.so.0.8: cannot open shared object file`.
+- `cargo cbuild --release` leaves the header and libraries under `target/<host triple>/release/`, but that `libeindir_core.so` has the soname `libeindir_core.so.<major>.<minor>` and nothing of that name sits next to it.
+  A program linked there fails to start with `error while loading shared libraries: libeindir_core.so.<major>.<minor>: cannot open shared object file`.
   Install to a prefix, as above, or link the static archive.
 - `eindir-core.h` includes `<dlpack/dlpack.h>`, so DLPack 1.0 must be on the include path.
   Ubuntu's `libdlpack-dev` is 0.6, which has no `DLManagedTensorVersioned`.
   The `ffi-smoke` job in `.github/workflows/ci.yml` pins the v1.0 archive and its sha256.
 - To generate the header without cargo-c: `cbindgen --config cbindgen.toml --crate eindir-core --output eindir-core.h`.
-  Under rustup with a default toolchain older than 1.88, cbindgen fails in `cargo metadata` with "feature `edition2024` is required".
+  Under rustup with a default toolchain older than 1.85, cbindgen fails in `cargo metadata` with "feature `edition2024` is required".
   Set `RUSTUP_TOOLCHAIN=stable` for that command.
 - With `-Dwith_examples=true`, `meson.build` calls `subdir('examples')`, but `examples/` has one Rust example and no `meson.build`.
 
@@ -1218,7 +1218,7 @@ tools/check-version-drift.sh
 - Call cogapp as `python3 -m cogapp`, as the scripts do: `cog` on PATH may be cocogitto.
 - Do not edit between `[[[cog` and `[[[end]]]` by hand.
 - After `sync-version.sh` alone, the drift check still fails with `Cargo.lock is out of date; run cargo update --workspace`.
-- With cargo older than 1.88 it prints that same message although the lock file is fine.
+- With cargo older than 1.85 it prints that same message although the lock file is fine.
   The real error, a few lines above, is "feature `edition2024` is required".
   Use `RUSTUP_TOOLCHAIN=stable`.
 
@@ -1233,7 +1233,7 @@ python3 scripts/preflight.py --subject "fix(ffi): reject NULL bounds"
 ```
 
 It exits 1 when a check fails.
-The version check needs cogapp in the Python that runs the script and cargo 1.88 or newer.
+The version check needs cogapp in the Python that runs the script and cargo 1.89 or newer.
 Under rustup, set `RUSTUP_TOOLCHAIN=stable`.
 
 ## Skill: eindir-python
@@ -1415,8 +1415,8 @@ rand = "0.9"
 
 crates.io releases can lag the main branch, so compare `cargo info eindir-core` with `version` in the repository's `Cargo.toml` before choosing one.
 
-The crate uses edition 2024 and `rust-version = "1.88"`.
-An older cargo stops at the manifest with "feature `edition2024` is required".
+The crate uses edition 2024 and `rust-version = "1.89"`.
+Cargo 1.85 to 1.88 refuses to build it with "requires rustc 1.89", and an older cargo stops at the manifest with "feature `edition2024` is required".
 With rustup, use `rustup run stable cargo ...` or set `RUSTUP_TOOLCHAIN=stable`.
 
 ### An objective
