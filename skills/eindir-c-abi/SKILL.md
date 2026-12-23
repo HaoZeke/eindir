@@ -26,6 +26,8 @@ cargo-c turns on the `capi` feature by itself.
 - `cargo cbuild --release` leaves the header and libraries under `target/<host triple>/release/`, but that `libeindir_core.so` has the soname `libeindir_core.so.<major>.<minor>` and nothing of that name sits next to it.
   A program linked there fails to start with `error while loading shared libraries: libeindir_core.so.<major>.<minor>: cannot open shared object file`.
   Install to a prefix, as above, or link the static archive.
+- `meson install` and `cmake --install` build with `capi` as well and need cbindgen.
+  Meson installs the static library and `meson-eindir-core.pc`, CMake both libraries and no pkg-config file.
 - `eindir-core.h` includes `<dlpack/dlpack.h>`, so DLPack 1.0 must be on the include path.
   Ubuntu's `libdlpack-dev` is 0.6, which has no `DLManagedTensorVersioned`.
   The `ffi-smoke` job in `.github/workflows/ci.yml` pins the v1.0 archive and its sha256.

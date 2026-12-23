@@ -38,7 +38,7 @@ Bindings:
 - `cbindgen.toml`, `meson.build`, `CMakeLists.txt`: header generation and glue for C and C++ consumers.
 - `docs/orgmode/`: the manual sources in Org, with the Sphinx settings in `docs/source/conf.py`.
 - `docs/newsfragments/`: towncrier fragments for the next release.
-- `tools/`: version sync and drift checks.
+- `tools/`: version sync and drift checks, and `check-native-install.sh`, which tries the Meson and CMake builds.
 - `skills/`: task guides, each a `SKILL.md` with `scripts/` and `assets/`.
 - `scripts/`: `llms/` writes `llms.txt`, and `skills/` checks and runs the guides.
 
@@ -79,8 +79,10 @@ tools/check-version-drift.sh             # needs cogapp: python3 -m pip install 
 
 Pytest skips one test unless `array-api-strict` is installed, and those that call tvm-ffi unless `apache-tvm-ffi` is.
 The `ffi-smoke` job installs the C library with cargo-c and runs `tests/ffi_smoke.c` under valgrind.
-It also runs `tests/tvm_ffi_objective.cpp`, with the headers and the library from the `apache-tvm-ffi` wheel.
 The C ABI skill script does the same for its examples.
+The job also runs `tests/tvm_ffi_objective.cpp`, with the headers and the library from the `apache-tvm-ffi` wheel, and `tools/check-native-install.sh`.
+That script runs `ffi_smoke.c` against the libraries that Meson and CMake install, and in projects that contain this repository.
+It needs `DLPACK_ROOT`, cbindgen, CMake, Meson 1.8 or newer and Ninja.
 
 `.github/workflows/skills.yml` runs these.
 
@@ -155,7 +157,7 @@ Rust (see `skills/eindir-rust/`):
 C (see `skills/eindir-c-abi/`):
 
 - Without the `capi` feature the library exports no `eindir_` symbols.
-  cargo-c enables it by itself.
+  cargo-c, `meson.build` and `CMakeLists.txt` enable it.
 - A program linked against `target/<triple>/release` from `cargo cbuild` fails to start: the library's soname is `libeindir_core.so.<major>.<minor>` and no file of that name is there.
   Install with `cargo cinstall` and link the prefix.
 - Ubuntu's `libdlpack-dev` is DLPack 0.6, which lacks `DLManagedTensorVersioned`.

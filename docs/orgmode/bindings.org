@@ -113,17 +113,43 @@ print(objective.eval(x), objective.grad(x))
 
 * Build-system glue
 
+The Meson and CMake files of the repository build the library through cargo, with the =capi= feature, and generate the header with cbindgen.
+Both programs must be on =PATH=.
+
 ** Meson
 
+With the repository in =subprojects/eindir= of a Meson project:
+
 #+BEGIN_SRC meson
-eindir_core_dep = dependency('eindir-core')
+eindir_core_dep = dependency('eindir-core', fallback: 'eindir')
 executable('myprog', 'main.cpp', dependencies: eindir_core_dep)
 #+END_SRC
 
+If cargo-c has installed the library, the same lines find it through =eindir-core.pc= and use that one.
+
+=meson install= puts the static library, the headers and =meson-eindir-core.pc= into the prefix:
+
+#+BEGIN_SRC bash
+meson setup build --prefix "$PREFIX"
+meson install -C build
+cc myprog.c $(pkg-config --cflags --libs meson-eindir-core) -o myprog
+#+END_SRC
+
 ** CMake
+
+With the repository in the directory =eindir= of a CMake project:
+
+#+BEGIN_SRC cmake
+add_subdirectory(eindir)
+target_link_libraries(myprog PRIVATE eindir-core::eindir-core)
+#+END_SRC
+
+With the library that cargo-c installed:
 
 #+BEGIN_SRC cmake
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(EINDIR_CORE REQUIRED IMPORTED_TARGET eindir-core)
 target_link_libraries(myprog PRIVATE PkgConfig::EINDIR_CORE)
 #+END_SRC
+
+=cmake --install= puts the static library, the shared library and the headers into the prefix, and no pkg-config file.

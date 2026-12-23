@@ -833,20 +833,46 @@ print(objective.eval(x), objective.grad(x))
 
 ### Build-system glue
 
+The Meson and CMake files of the repository build the library through cargo, with the `capi` feature, and generate the header with cbindgen.
+Both programs must be on `PATH`.
+
 #### Meson
 
+With the repository in `subprojects/eindir` of a Meson project:
+
 ```meson
-eindir_core_dep = dependency('eindir-core')
+eindir_core_dep = dependency('eindir-core', fallback: 'eindir')
 executable('myprog', 'main.cpp', dependencies: eindir_core_dep)
 ```
 
+If cargo-c has installed the library, the same lines find it through `eindir-core.pc` and use that one.
+
+`meson install` puts the static library, the headers and `meson-eindir-core.pc` into the prefix:
+
+```bash
+meson setup build --prefix "$PREFIX"
+meson install -C build
+cc myprog.c $(pkg-config --cflags --libs meson-eindir-core) -o myprog
+```
+
 #### CMake
+
+With the repository in the directory `eindir` of a CMake project:
+
+```cmake
+add_subdirectory(eindir)
+target_link_libraries(myprog PRIVATE eindir-core::eindir-core)
+```
+
+With the library that cargo-c installed:
 
 ```cmake
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(EINDIR_CORE REQUIRED IMPORTED_TARGET eindir-core)
 target_link_libraries(myprog PRIVATE PkgConfig::EINDIR_CORE)
 ```
+
+`cmake --install` puts the static library, the shared library and the headers into the prefix, and no pkg-config file.
 
 ## Contributing
 
@@ -1011,6 +1037,8 @@ cargo-c turns on the `capi` feature by itself.
 - `cargo cbuild --release` leaves the header and libraries under `target/<host triple>/release/`, but that `libeindir_core.so` has the soname `libeindir_core.so.<major>.<minor>` and nothing of that name sits next to it.
   A program linked there fails to start with `error while loading shared libraries: libeindir_core.so.<major>.<minor>: cannot open shared object file`.
   Install to a prefix, as above, or link the static archive.
+- `meson install` and `cmake --install` build with `capi` as well and need cbindgen.
+  Meson installs the static library and `meson-eindir-core.pc`, CMake both libraries and no pkg-config file.
 - `eindir-core.h` includes `<dlpack/dlpack.h>`, so DLPack 1.0 must be on the include path.
   Ubuntu's `libdlpack-dev` is 0.6, which has no `DLManagedTensorVersioned`.
   The `ffi-smoke` job in `.github/workflows/ci.yml` pins the v1.0 archive and its sha256.

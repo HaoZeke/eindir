@@ -302,3 +302,13 @@ jobs:
              -Wl,-rpath,"$TVM_LIBDIR" -L"$TVM_LIBDIR" -ltvm_ffi \
              -o tvm_ffi_objective
           ./tvm_ffi_objective
+
+      # Ubuntu 24.04 has Meson 1.3, and meson.build needs 1.8.
+      - name: Install Meson and Ninja
+        run: |
+          python3 -m venv build-tools
+          build-tools/bin/pip install "meson==1.13.1" "ninja==1.13.2"
+          echo "$PWD/build-tools/bin" >> "$GITHUB_PATH"
+
+      - name: Run ffi_smoke against the Meson and CMake installations
+        run: tools/check-native-install.sh
