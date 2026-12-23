@@ -1,8 +1,8 @@
 //! Low-discrepancy point sets for bounded numerical objectives.
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, PoisonError};
 
-use ndarray::{Array1, Array2, ArrayView1};
+use ndarray::{Array1, Array2, ArrayView1, ArrayViewMut1};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
@@ -17,7 +17,9 @@ const SMALL_PRIMES: [u64; 32] = [
     101, 103, 107, 109, 113, 127, 131,
 ];
 
-/// Lazily extended prime table shared across Halton calls.
+const LAST_SMALL_PRIME: u64 = SMALL_PRIMES[SMALL_PRIMES.len() - 1];
+
+/// The primes after [`SMALL_PRIMES`], shared across Halton calls.
 ///
 /// High-dimensional Halton designs ask for one prime per axis. Recomputing
 /// the axis-th prime by trial division on every call is quadratic in the
@@ -25,39 +27,31 @@ const SMALL_PRIMES: [u64; 32] = [
 /// needs the ~404000-range prime per axis). The table is grown once on demand
 /// and then read in O(1), so a `dim`-dimensional design costs a single sieve
 /// pass instead of `dim` independent searches.
-fn prime_cache() -> &'static Mutex<Vec<u64>> {
-    static CACHE: OnceLock<Mutex<Vec<u64>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(SMALL_PRIMES.to_vec()))
-}
+static MORE_PRIMES: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
 fn nth_prime(index: usize) -> u64 {
-    if index < SMALL_PRIMES.len() {
+    let Some(index) = index.checked_sub(SMALL_PRIMES.len()) else {
         return SMALL_PRIMES[index];
-    }
-    let mut cache = prime_cache().lock().expect("prime cache poisoned");
-    if index >= cache.len() {
-        // Trial-divide each new candidate only against the primes already
-        // known up to its square root, using `p <= candidate / p` to stay
-        // overflow-safe. The table grows to `index + 1` primes exactly once.
-        let mut candidate = *cache.last().expect("non-empty prime table") + 2;
-        while cache.len() <= index {
-            let mut is_prime = true;
-            for &p in cache.iter() {
-                if p > candidate / p {
-                    break;
-                }
-                if candidate.is_multiple_of(p) {
-                    is_prime = false;
-                    break;
-                }
-            }
-            if is_prime {
-                cache.push(candidate);
-            }
-            candidate += 2;
+    };
+    // The table only ever gains whole primes in order, so it is right even
+    // after a panic in the thread that held the lock.
+    let mut primes = MORE_PRIMES.lock().unwrap_or_else(PoisonError::into_inner);
+    // Trial-divide each new candidate only against the primes already known up
+    // to its square root, using `p <= candidate / p` to stay overflow-safe.
+    // The table grows to `index + 1` primes exactly once.
+    let mut candidate = primes.last().copied().unwrap_or(LAST_SMALL_PRIME) + 2;
+    while primes.len() <= index {
+        let is_prime = SMALL_PRIMES
+            .iter()
+            .chain(primes.iter())
+            .take_while(|&&p| p <= candidate / p)
+            .all(|&p| !candidate.is_multiple_of(p));
+        if is_prime {
+            primes.push(candidate);
         }
+        candidate += 2;
     }
-    cache[index]
+    primes[index]
 }
 
 /// Radical inverse of `index` in the given integer `base`.
@@ -81,12 +75,16 @@ pub fn halton_unit(index: u64, dim: usize) -> Array1<f64> {
     Array1::from_iter((0..dim).map(|axis| radical_inverse(index, nth_prime(axis))))
 }
 
-/// A Halton point set scaled to the supplied box bounds.
+/// The Halton points `skip`, `skip + 1`, ... in the box, one per row.
 ///
-/// `skip` controls the first Halton index. Use `skip = 1` to avoid the origin.
-/// Large designs (`n >= 64`) fill rows in parallel after warming the shared
-/// prime table.
-pub fn halton_points(bounds: &Bounds<f64>, n: usize, skip: u64) -> Array2<f64> {
+/// `place(axis, u)` moves the coordinate `u` of the unit hypercube before it is
+/// scaled to the box.
+fn scaled_halton(
+    bounds: &Bounds<f64>,
+    n: usize,
+    skip: u64,
+    place: impl Fn(usize, f64) -> f64 + Sync,
+) -> Array2<f64> {
     let dim = bounds.dims;
     if dim > 0 {
         // Serial prime warm-up so parallel rows only read the cache.
@@ -101,18 +99,29 @@ pub fn halton_points(bounds: &Bounds<f64>, n: usize, skip: u64) -> Array2<f64> {
         .collect();
     let lows = bounds.low.to_vec();
 
-    let fill_row = |row: usize| -> Vec<f64> {
+    let fill_row = |(row, mut point): (usize, ArrayViewMut1<'_, f64>)| {
         let unit = halton_unit(skip + row as u64, dim);
-        (0..dim)
-            .map(|axis| lows[axis] + widths[axis] * unit[axis])
-            .collect()
+        for axis in 0..dim {
+            point[axis] = lows[axis] + widths[axis] * place(axis, unit[axis]);
+        }
     };
-    let flat: Vec<f64> = if n < HALTON_PARALLEL_MIN {
-        (0..n).flat_map(fill_row).collect()
+    let mut points = Array2::zeros((n, dim));
+    let rows = points.rows_mut().into_iter().enumerate();
+    if n < HALTON_PARALLEL_MIN {
+        rows.for_each(fill_row);
     } else {
-        (0..n).into_par_iter().flat_map(fill_row).collect()
-    };
-    Array2::from_shape_vec((n, dim), flat).expect("halton shape")
+        rows.collect::<Vec<_>>().into_par_iter().for_each(fill_row);
+    }
+    points
+}
+
+/// A Halton point set scaled to the supplied box bounds.
+///
+/// `skip` controls the first Halton index. Use `skip = 1` to avoid the origin.
+/// Large designs (`n >= 64`) fill rows in parallel after warming the shared
+/// prime table.
+pub fn halton_points(bounds: &Bounds<f64>, n: usize, skip: u64) -> Array2<f64> {
+    scaled_halton(bounds, n, skip, |_, unit| unit)
 }
 
 /// Default bounded low-discrepancy design used by optimization front-ends.
@@ -136,35 +145,7 @@ pub fn shifted_halton_points(
         bounds.dims,
         "shift dimension must match bounds dimension"
     );
-    let dim = bounds.dims;
-    if dim > 0 {
-        let _ = nth_prime(dim - 1);
-    }
-    let widths: Vec<f64> = (0..dim)
-        .map(|axis| {
-            let width = bounds.high[axis] - bounds.low[axis];
-            assert!(width >= 0.0, "bounds require high >= low on every axis");
-            width
-        })
-        .collect();
-    let lows = bounds.low.to_vec();
-    let shift_v = shift.to_vec();
-
-    let fill_row = |row: usize| -> Vec<f64> {
-        let unit = halton_unit(skip + row as u64, dim);
-        (0..dim)
-            .map(|axis| {
-                let shifted = (unit[axis] + shift_v[axis]).fract();
-                lows[axis] + widths[axis] * shifted
-            })
-            .collect()
-    };
-    let flat: Vec<f64> = if n < HALTON_PARALLEL_MIN {
-        (0..n).flat_map(fill_row).collect()
-    } else {
-        (0..n).into_par_iter().flat_map(fill_row).collect()
-    };
-    Array2::from_shape_vec((n, dim), flat).expect("shifted halton shape")
+    scaled_halton(bounds, n, skip, |axis, unit| (unit + shift[axis]).fract())
 }
 
 /// Deterministically shifted bounded low-discrepancy design.
@@ -252,6 +233,17 @@ mod tests {
         assert_eq!(nth_prime(999), 7919);
         // The 10000th prime (0-indexed 9999) is 104729.
         assert_eq!(nth_prime(9999), 104729);
+    }
+
+    #[test]
+    fn primes_stay_available_after_a_panic_that_held_the_lock() {
+        let holder = std::thread::spawn(|| {
+            let _primes = MORE_PRIMES.lock();
+            panic!("the table is locked");
+        });
+        assert!(holder.join().is_err());
+        assert!(MORE_PRIMES.is_poisoned());
+        assert_eq!(nth_prime(33), 139);
     }
 
     #[test]
