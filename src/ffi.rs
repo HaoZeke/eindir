@@ -549,6 +549,51 @@ fn device_name(device: i32) -> String {
     .map_or_else(|| device.to_string(), |known| known.to_string())
 }
 
+/// Type code, bits and lanes of `tensor`, as the integers that DLPack stores.
+/// The code may be one that the enum in `dlpk` cannot hold, as in [`tensor_device`].
+///
+/// # Safety
+///
+/// `tensor` must point to a readable [`DLManagedTensorVersioned`].
+unsafe fn tensor_dtype(tensor: *const DLManagedTensorVersioned) -> (u8, u8, u16) {
+    unsafe {
+        let dtype = &raw const (*tensor).dl_tensor.dtype;
+        let code = (&raw const (*dtype).code).cast::<u8>().read();
+        (code, (*dtype).bits, (*dtype).lanes)
+    }
+}
+
+/// `dlpk`'s name for a dtype, such as `i64`, or the numbers when it has none.
+fn dtype_name(code: u8, bits: u8, lanes: u16) -> String {
+    use dlpk::sys::{DLDataType, DLDataTypeCode::*};
+    [
+        kDLInt,
+        kDLUInt,
+        kDLFloat,
+        kDLOpaqueHandle,
+        kDLBfloat,
+        kDLComplex,
+        kDLBool,
+        kDLFloat8_e3m4,
+        kDLFloat8_e4m3,
+        kDLFloat8_e4m3b11fnuz,
+        kDLFloat8_e4m3fn,
+        kDLFloat8_e4m3fnuz,
+        kDLFloat8_e5m2,
+        kDLFloat8_e5m2fnuz,
+        kDLFloat8_e8m0fnu,
+        kDLFloat6_e2m3fn,
+        kDLFloat6_e3m2fn,
+        kDLFloat4_e2m1fn,
+    ]
+    .into_iter()
+    .find(|known| *known as u8 == code)
+    .map_or_else(
+        || format!("code={code} bits={bits} lanes={lanes}"),
+        |code| DLDataType { code, bits, lanes }.to_string(),
+    )
+}
+
 /// Check everything about a 1-D contiguous float64 DLPack tensor of length
 /// `dim` that holds on every device.
 ///
@@ -570,8 +615,6 @@ unsafe fn check_f64_1d_tensor(
     dim: usize,
     device: i32,
 ) -> Result<(), String> {
-    use dlpk::sys::DLDataTypeCode;
-
     let max_dim = max_f64_dim();
     if dim == 0 || dim > max_dim {
         let why = if dim == 0 {
@@ -584,14 +627,19 @@ unsafe fn check_f64_1d_tensor(
     if tensor.is_null() {
         return Err(format!("{caller}: {name} is NULL"));
     }
-    let t = unsafe { &(*tensor).dl_tensor };
-    if t.ndim != 1 {
-        return Err(format!("{caller}: {name} must be 1-D, got ndim={}", t.ndim));
+    // Through a raw pointer, since a reference would claim that the device and
+    // the dtype are codes that the enums of `dlpk` have.
+    let (ndim, shape, strides, data) = unsafe {
+        let t = &raw const (*tensor).dl_tensor;
+        ((*t).ndim, (*t).shape, (*t).strides, (*t).data)
+    };
+    if ndim != 1 {
+        return Err(format!("{caller}: {name} must be 1-D, got ndim={ndim}"));
     }
-    if t.shape.is_null() {
+    if shape.is_null() {
         return Err(format!("{caller}: {name} shape is NULL"));
     }
-    let shape0 = unsafe { *t.shape };
+    let shape0 = unsafe { *shape };
     if shape0 < 0 {
         return Err(format!("{caller}: {name} shape[0] is negative ({shape0})"));
     }
@@ -606,23 +654,24 @@ unsafe fn check_f64_1d_tensor(
             device_name(actual)
         ));
     }
-    if t.dtype.code != DLDataTypeCode::kDLFloat || t.dtype.bits != 64 || t.dtype.lanes != 1 {
+    let (code, bits, lanes) = unsafe { tensor_dtype(tensor) };
+    if (i32::from(code), bits, lanes) != (EINDIR_TENSOR_DTYPE_FLOAT, 64, 1) {
         return Err(format!(
             "{caller}: {name} dtype must be float64 (kDLFloat bits=64 lanes=1), got {}",
-            t.dtype
+            dtype_name(code, bits, lanes)
         ));
     }
     // DLPack through 1.0: a null stride pointer means compact row-major.
     // A 0- or 1-element vector is contiguous for any stride.
-    if dim > 1 && !t.strides.is_null() {
-        let stride = unsafe { *t.strides };
+    if dim > 1 && !strides.is_null() {
+        let stride = unsafe { *strides };
         if stride != 1 {
             return Err(format!(
                 "{caller}: {name} strides must be NULL or 1 for a contiguous vector, got {stride}"
             ));
         }
     }
-    if t.data.is_null() {
+    if data.is_null() {
         return Err(format!("{caller}: {name} data is NULL"));
     }
     Ok(())
@@ -2246,6 +2295,26 @@ mod tests {
                 eval(objective, far),
                 "x device_type must be kDLCUDA, got 99",
             );
+        });
+    }
+
+    #[test]
+    fn a_dtype_code_without_a_name_is_reported_as_a_number() {
+        with_far_objective(None, |objective, memory| {
+            let mut host = [3.0, -4.0];
+            let mut x = Spec::f64(&mut host);
+            let mut tensor = x.managed();
+            let tensor = &raw mut tensor;
+            unsafe {
+                (&raw mut (*tensor).dl_tensor.dtype)
+                    .cast::<u8>()
+                    .write(NOT_IN_DLPK as u8)
+            };
+            assert_refused(
+                eval(objective, tensor),
+                "x dtype must be float64 (kDLFloat bits=64 lanes=1), got code=99 bits=64 lanes=1",
+            );
+            assert!(memory.devices.borrow().is_empty());
         });
     }
 
