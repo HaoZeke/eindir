@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.10.0](https://github.com/HaoZeke/eindir/tree/v0.10.0) - 2026-12-23
+
+### Removed
+
+- The Meson options ``with_examples``, which stopped the configuration with an error, and ``with_cpp``, which did nothing.
+- The module ``eindir_core::types``, which was empty.
+
+### Added
+
+- A C objective can take its points in device memory.
+  ``eindir_objective_eval`` and ``eindir_objective_grad`` accept tensors on the device that the objective's descriptor names in ``tensor_device_type``, or on any device with ``EINDIR_TENSOR_DEVICE_ANY``, and hand them to the callbacks unchanged.
+  eindir links no device runtime for this.
+  A callback calls the new ``eindir_set_last_error`` to say why it fails.
+  ``eindir_core_abi_stamp()`` reports ABI minor 3 and the feature bit ``EINDIR_ABI_FEATURE_DEVICE_TENSORS``.
+  An objective without a descriptor still takes CPU tensors only.
+- An objective can be made of tvm-ffi functions, one for each device type, and runs the one for the device of its point.
+  In C++ the new header ``eindir-tvm-ffi.hpp`` has ``eindir::tvm_ffi_objective``, which returns an ``eindir_objective_t``.
+  In Python the class is ``eindir.TvmFfiObjective``.
+  tvm-ffi stays optional: only a program that includes the header or uses the class needs it.
+
+### Fixed
+
+- ``meson install`` and ``cmake --install`` install a library with the C ABI, and all three headers.
+  Both built the crate without the feature ``capi``, so their library had no ``eindir_`` symbol, and they installed only the generated header.
+  The file ``meson-eindir-core.pc`` now names the library and is in ``lib/pkgconfig`` instead of ``share/pkgconfig``.
+  A Meson project that has eindir as a subproject gets it with ``dependency('eindir-core', fallback: 'eindir')``.
+- The C functions reject a tensor whose dtype code DLPack does not list.
+  Such a tensor crashed them while they wrote the error message.
+- ``EindirObjectiveWrapper`` returns a gradient of NaN when the C gradient callback fails.
+  It ignored the status and returned whatever the callback had left in the buffer, which was zero for a callback that wrote nothing, so a driver took a failure for a stationary point.
+- ``Bounds::mkpoint`` panicked when a coordinate had ``low[i] == high[i]``, which ``Bounds::new`` accepts.
+  It now returns that value for the coordinate and draws the others as before.
+- The examples in the manual run.
+  Those on the Quickstart page and in four tutorials imported names that the Python package does not have, and stopped with an ImportError.
+  What only the crate has is now shown in Rust, and the page on the Python API lists every name with its parameters.
+- The links between the pages of the manual work.
+  They pointed at files that the site does not have.
+
+
 ## [0.9.0](https://github.com/HaoZeke/eindir/tree/v0.9.0) - 2026-12-23
 
 ### Changed
