@@ -173,8 +173,8 @@ Repository:
 
 - `cog` on PATH may be cocogitto, the commit checker.
   The version scripts need cogapp and call it as `python3 -m cogapp`.
-- cocogitto `6.3.0` reads `cog.toml`, and `7.0.0` refuses it ("unknown field `packages`").
-  `cog.toml` lists `rel` among its extra commit types.
+- `cog.toml` lists `rel` among its extra commit types.
+  It has no `[packages]` table, because cocogitto `7.0.0` stops at one ("unknown field `packages`").
 - With `-Dwith_examples=true`, `meson.build` calls `subdir('examples')`, but `examples/` has no `meson.build`.
 
 Releases and the site:
