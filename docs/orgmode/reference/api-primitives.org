@@ -1,8 +1,71 @@
 #+TITLE: API Primitives (Python)
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
-* API Primitives (Python)
+The Python package has two layers: =eindir._core=, the extension that is compiled from =eindir-core=, and =eindir=, which is pure Python.
+It covers much less than the Rust crate.
 
-See the Python package =eindir= (re-exports from =eindir._core= plus pure-Python helpers) and the Rust docs (via sphinxcontrib_rust in this Sphinx build).
+* eindir._core
 
-Core symbols: =Objective=, =Bounds=, =low_discrepancy_points=, =halton_unit=, =GleThermostat=, =optimal_sampling_drift=, =AdditiveSurrogate=, =ChebyshevSurrogate=, =ReducedObjective=, and the various builtin objectives.
+| Name                                                           | What it is                                                                                                         |
+|----------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------|
+| =__version__=                                                  | The version of =eindir-core= that the extension was built from. =eindir.__version__= does not exist.               |
+| =Bounds(low, high, slack=1e-6)=                                | A box, with the attributes =dims= and =slack= and the methods =contains(x)= and =clip(x)=.                         |
+| =FPair(pos, val)=                                              | A position and its value, with the attributes =pos= and =val=.                                                     |
+| =PyObjective(fn_, bounds, grad_fn=None)=                       | A Python function as an objective, with the attributes =dim= and =bounds= and the methods =eval(x)= and =grad(x)=. |
+| =low_discrepancy_points(low, high, n, skip=1)=                 | Halton points in the box, as a list of rows.                                                                       |
+| =shifted_low_discrepancy_points(low, high, n, skip=1, seed=0)= | Halton points with a shift that the seed determines, as a list of rows.                                            |
+
+Every array argument is a contiguous 1-D float64 NumPy array.
+Lists, integer arrays and strided views raise =TypeError=.
+
+- =Bounds= raises =ValueError= when the lengths differ, when there is no coordinate, for a bound that is not finite, for =low[i] > high[i]= and for a slack that is negative or not finite.
+  The point functions check their bounds in the same way.
+- =Bounds.clip= raises =ValueError= for a point of the wrong length, and =Bounds.contains= returns False.
+- =PyObjective.eval= does not check the length of =x=.
+  An exception from =fn_= reaches the caller.
+- =PyObjective.grad= raises =ValueError= without =grad_fn=.
+- A =PyObjective= that is used from another thread than the one that made it raises =pyo3_runtime.PanicException=.
+  This is a =BaseException=, so =except Exception= does not catch it.
+
+* eindir
+
+| Name                                                     | What it is                                                                                                       |
+|----------------------------------------------------------+------------------------------------------------------------------------------------------------------------------|
+| =low_discrepancy_points(low, high, n, skip=1)=           | Halton points in the box, as an array of shape =(n, d)=. It takes any sequence of numbers.                       |
+| =NumLimit(low, high, slack=1e-6, dims=1)=                | A box with =check(pos)=, which raises =OutOfBounds=, =mkpoint()= and =clip(point)=. Pass =dims=.                 |
+| =FPair(pos, val)=                                        | A position and its value. =EvalFunc(f)= sets =val= to =f(pos)=. It is not the class =_core.FPair=.               |
+| =ObjectiveFunction(limits, global_min=None)=             | An abstract base class. A subclass has =singlepoint=, =multipoint= and =__repr__=, and =calls= counts the calls. |
+| =OutOfBounds(message)=                                   | The =ValueError= that =NumLimit.check= raises.                                                                   |
+| ~styblinski_tang(array, *, axis=-1, xp=None)~            | The Styblinski-Tang function along =axis=, for arrays of any library with the array API.                         |
+| =TvmFfiObjective(value, gradient=None, *, tvm_ffi=None)= | An objective made of tvm-ffi functions, with =eval(x)= and =grad(x)=. See [[file:../bindings.org][Bindings]].                              |
+
+These keep arrays on their device:
+
+| Name                                                        | What it does                                                                            |
+|-------------------------------------------------------------+-----------------------------------------------------------------------------------------|
+| =array_namespace(*arrays)=                                  | The array API namespace that the arrays share.                                          |
+| =array_device(array)=                                       | The device of the array.                                                                |
+| =placement(array)=                                          | Namespace and device together, as an =ArrayPlacement=.                                  |
+| =ArrayPlacement(namespace, device)=                         | What =placement= returns.                                                               |
+| =require_same_placement(reference, *arrays)=                | Raises =ValueError= unless every array has the namespace and the device of =reference=. |
+| =to_namespace_device(array, *, xp, device, dtype=None)=     | Converts with =xp.asarray= and puts the result on =device=.                             |
+| =to_reference(array, reference, *, dtype=None)=             | Converts to the namespace and the device of =reference=.                                |
+| =dlpack_device(array)=                                      | =array.__dlpack_device__()=, or =TypeError= for an array without it.                    |
+| =tvm_ffi_tensor(array, *, tvm_ffi=None)=                    | A tvm-ffi tensor on the memory of the array. It needs the package =apache-tvm-ffi=.     |
+| =tvm_ffi_tensor_metadata(array)=                            | Shape, dtype and device of a DLPack array, as a =TvmFfiTensorMetadata=.                 |
+| =TvmFfiTensorMetadata(shape, dtype, device, dlpack_device)= | What =tvm_ffi_tensor_metadata= returns.                                                 |
+
+=eindir.viz.viz2d.Plot2dObj= plots an =ObjectiveFunction= of two variables, and needs the extra =plotter=.
+
+* Rust only
+
+These have no Python binding:
+
+- =Objective= and the other traits, the fallible traits and their adapters;
+- the gradient adapters =AnalyticGradient=, =FiniteDiffGradient= and =ForwardAd=;
+- =halton_unit=, =halton_points= and =boundary_anchored_low_discrepancy_points=;
+- the thermostat: =GleThermostat=, =optimal_sampling_drift=, =matrix_exp= and =ldl_sqrt=;
+- the surrogates =AdditiveSurrogate=, =ChebyshevSurrogate= and =ReducedObjective=;
+- the test functions =Rastrigin=, =Rosenbrock=, =Ackley= and =StybTang2D=.
+
+See the [[file:rust-api.org][Rust API reference]].

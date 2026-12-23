@@ -61,6 +61,10 @@ pixi run -e docs docbld     # Org to RST, then Sphinx HTML in docs/build/
 `docbld` runs `orgbld` (Emacs exports `docs/orgmode/` to `docs/source/`) and installs `sphinx-rustdocgen` into the environment on its first run.
 Keep the build free of Sphinx warnings.
 
+A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the program.
+`tools/check_org_examples.py` runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
+Run it from the repository root with a Python that has eindir and `apache-tvm-ffi`.
+
 After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
 
 ```bash

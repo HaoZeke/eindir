@@ -31,7 +31,7 @@ print(starts[best], values[best])
 [1.28       2.84444444] 3.480375308641971
 ```
 
-Rust, with `eindir-core = "0.6"` and `ndarray = "0.17"` under `[dependencies]`, or `eindir-core = { git = "https://github.com/HaoZeke/eindir" }` for the main branch:
+Rust, after `cargo add eindir-core ndarray@0.17`:
 
 ```rust
 use eindir_core::{Bounds, Objective, low_discrepancy_points};
@@ -73,7 +73,7 @@ fn main() {
 
 Both draw the same Halton points.
 The GLE thermostat, the surrogates and the gradient adapters have no Python binding.
-The Python examples on the Quickstart page and in four tutorials stop with ImportError.
+CI runs the Python examples of the manual and the Rust programs that it includes.
 The [Python skill](https://github.com/HaoZeke/eindir/blob/main/skills/eindir-python/SKILL.md) lists what `eindir` exports.
 
 ## Documentation

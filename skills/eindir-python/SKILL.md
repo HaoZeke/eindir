@@ -1,6 +1,6 @@
 ---
 name: eindir-python
-description: Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an example from the eindir manual fails with ImportError, or when an eindir call raises TypeError, ValueError or PanicException.
+description: Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an import from eindir fails, or when an eindir call raises TypeError, ValueError or PanicException.
 license: See LICENSE in the eindir repository
 compatibility: Python 3.10 or newer with eindir and NumPy, from PyPI (`pip install eindir`) or from a checkout with `maturin develop --features python`, which needs Rust 1.89 or newer.
 ---
@@ -17,7 +17,6 @@ The Python surface is two modules:
 | `eindir._core` (Rust) | `Bounds`, `PyObjective`, `FPair`, `low_discrepancy_points`, `shifted_low_discrepancy_points`, `__version__` |
 
 The rest of the crate has no Python binding: `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, `AdditiveSurrogate`, `ChebyshevSurrogate`, `ReducedObjective`, the `Objective` trait, `FiniteDiffGradient`, `AnalyticGradient` and the builtin objective types (`Rastrigin`, `Rosenbrock`, `Ackley`, `StybTang2D`).
-The manual's Quickstart and its Python quickstart, low-discrepancy, GLE and surrogate tutorials import some of these from `eindir`, so those examples stop with ImportError.
 For the GLE thermostat and the surrogates, write Rust (the `eindir-rust` skill).
 
 `scripts/surface.py` checks this table against the installed package.

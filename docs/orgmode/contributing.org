@@ -75,3 +75,4 @@ Python code follows =ruff=.
 
 Rust tests live under =tests/= and in the modules under =src/=, and Python tests under =pytest/=.
 CI runs both on Linux and macOS with Python 3.10 to 3.13, building the package with pip and maturin (=.github/workflows/ci.yml=).
+It also runs =tools/check_org_examples.py=, which runs the Python blocks of this manual and the programs that it includes from =examples/=, and compares what they print with the page.

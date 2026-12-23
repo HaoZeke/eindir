@@ -34,11 +34,11 @@ Bindings:
 - `pytest/`: the pytest suite.
 - `tests/`: Rust integration tests, `ffi_smoke.c`, `header_check.c`, `header_check.cpp` and `tvm_ffi_objective.cpp`.
 - `include/`: `eindir-core.hpp` and `eindir-tvm-ffi.hpp`.
-- `examples/`: `batch_scale.rs`, which times `eval_batch_parallel` against the thread count.
+- `examples/`: the programs that the manual includes, and `batch_scale.rs`, which times `eval_batch_parallel` against the thread count.
 - `cbindgen.toml`, `meson.build`, `CMakeLists.txt`: header generation and glue for C and C++ consumers.
 - `docs/orgmode/`: the manual sources in Org, with the Sphinx settings in `docs/source/conf.py`.
 - `docs/newsfragments/`: towncrier fragments for the next release.
-- `tools/`: version sync and drift checks, and `check-native-install.sh`, which tries the Meson and CMake builds.
+- `tools/`: version sync and drift checks, `check_org_examples.py`, which runs the examples of the manual, and `check-native-install.sh`, which tries the Meson and CMake builds.
 - `skills/`: task guides, each a `SKILL.md` with `scripts/` and `assets/`.
 - `scripts/`: `llms/` writes `llms.txt`, and `skills/` checks and runs the guides.
 
@@ -74,6 +74,7 @@ cargo test
 cargo test --all-features
 python -m pip install "maturin>=1.5,<2" pytest numpy apache-tvm-ffi==0.1.16
 maturin develop --features python && pytest pytest/
+python tools/check_org_examples.py       # the examples of the manual
 tools/check-version-drift.sh             # needs cogapp: python3 -m pip install cogapp==3.6.0
 ```
 
@@ -105,6 +106,8 @@ pixi run -e docs docbld    # Org to RST (orgbld), then Sphinx HTML in docs/build
 ```
 
 `docs/source/*.rst` is generated and ignored by git, so edit the Org files.
+A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the program.
+An `#+BEGIN_EXAMPLE` block after an example holds what the example prints, and CI compares the two.
 Emacs installs ox-rst from Milkypostman's Emacs Lisp Package Archive (MELPA) the first time, so the first build needs network access.
 After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
 
@@ -127,9 +130,6 @@ After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` a
 
 Python, each reproduced by `skills/eindir-python/scripts/pitfalls.py`:
 
-- The Python examples on the Quickstart page and in four tutorials (quickstart, low-discrepancy, GLE thermostat, surrogates) stop with ImportError.
-  They import names that do not exist: `Bounds` and `Objective` from `eindir`, `GleThermostat` and `AdditiveSurrogate`.
-  `skills/eindir-python/` shows calls that work.
 - `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the test-function types such as `Rastrigin` are Rust-only.
   `eindir._core.Bounds` and `PyObjective` exist, but `eindir.Bounds` does not.
 - Read the version from `eindir._core.__version__`, since `eindir.__version__` does not exist.

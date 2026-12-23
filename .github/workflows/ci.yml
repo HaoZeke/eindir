@@ -151,6 +151,9 @@ jobs:
       - name: pytest
         run: pytest pytest/
 
+      - name: Examples of the manual
+        run: python tools/check_org_examples.py
+
   ffi-smoke:
     name: FFI smoke (linux + cargo-c + valgrind)
     runs-on: ubuntu-latest

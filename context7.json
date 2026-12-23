@@ -19,7 +19,7 @@
     "meson_options.txt"
   ],
   "rules": [
-    "From Python use eindir._core.Bounds and eindir._core.PyObjective. eindir does not export Bounds, Objective, GleThermostat or AdditiveSurrogate, though Python examples on five pages of the manual import them from it.",
+    "From Python use eindir._core.Bounds and eindir._core.PyObjective. eindir does not export Bounds, Objective, GleThermostat or AdditiveSurrogate.",
     "Only the Rust crate has the GLE thermostat, the surrogates, the gradient adapters and the builtin test-function types. Write Rust against eindir-core for them.",
     "eindir._core takes contiguous float64 NumPy arrays only. Lists, integer arrays and strided views raise TypeError.",
     "Bounds with low > high and Bounds.clip of a wrong-length point raise ValueError from 0.8.0 on; 0.5.1 does not check them. A PyObjective called from another thread panics, which Python sees as pyo3_runtime.PanicException, a BaseException that except Exception misses.",

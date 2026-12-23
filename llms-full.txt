@@ -4,9 +4,9 @@
 
 Each link points at the Org source of a page under `docs/orgmode/` on GitHub. The site, https://eindir.rgoswami.me/, is built from the same sources by Sphinx, and `llms-full.txt` has every page as Markdown in one file.
 
-Five pages of the site have Python examples that stop with ImportError. They are the Quickstart page and the Python quickstart, low-discrepancy, GLE and surrogate tutorials. The Python package is narrower than the Rust crate. `eindir` exports `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang` and array API, DLPack and TVM-FFI helpers, and `eindir._core` adds `Bounds`, `PyObjective` and `shifted_low_discrepancy_points`. `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the builtin objective types are Rust-only. The `eindir-python` skill shows the calls that work.
+The Python package is narrower than the Rust crate. `eindir` exports `NumLimit`, `FPair`, `ObjectiveFunction`, `OutOfBounds`, `low_discrepancy_points`, `styblinski_tang` and array API, DLPack and TVM-FFI helpers, and `eindir._core` adds `Bounds`, `PyObjective` and `shifted_low_discrepancy_points`. `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, the surrogates, the gradient adapters and the builtin objective types are Rust-only. CI runs the Python examples of the manual and the Rust programs that it includes.
 
-That skill and the three others under `skills/` give worked examples of common tasks, with scripts that CI runs. They are reproduced at the end of `llms-full.txt`. The contributor guide in the repository root has the build, test and documentation commands and the mistakes that are easy to make.
+The four skills under `skills/` give worked examples of common tasks, with scripts that CI runs. They are reproduced at the end of `llms-full.txt`. The contributor guide in the repository root has the build, test and documentation commands and the mistakes that are easy to make.
 
 The pages follow in the order of the site's navigation, converted from Org to Markdown. The Rust API reference that Sphinx generates from the doc comments in `src/` is not included, so read the sources or run `cargo doc --open`.
 
@@ -68,60 +68,105 @@ The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the 
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/quickstart.org
 
-This page walks through the main primitives with minimal runnable examples.
+This page evaluates a function at eight well-spread points in a box, first from Python and then from Rust.
+Both draw the same Halton points and find the same best start.
 
-### Installation
+### Install
 
-#### Python (pip)
+Python:
 
 ```bash
 pip install eindir
 ```
 
-#### Pixi (development)
+Rust, in the directory of a crate:
 
 ```bash
-pixi install
-pixi run -e python python-test
+cargo add eindir-core ndarray@0.17
 ```
 
-### Hello eindir (Objective + low-discrepancy)
+[Installation](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/install.org) has the other routes.
+
+### Python
+
+`_core.Bounds` is a box and `_core.PyObjective` wraps a Python function as an objective over it.
+`eindir.low_discrepancy_points` returns Halton points in the box as an `(n, d)` array.
 
 ```python
 import numpy as np
-from eindir import low_discrepancy_points, Bounds
+import eindir
+from eindir import _core
 
-# Define a simple bounded objective (Rastrigin in 2D)
 low = np.array([-5.12, -5.12])
 high = np.array([5.12, 5.12])
-bounds = Bounds(low, high, 0.0)  # dummy for example; real use supplies eval
+obj = _core.PyObjective(lambda x: float(np.sum((x - 1.0) ** 2)), _core.Bounds(low, high))
 
-# Low-discrepancy starts (Halton-based, reproducible)
-starts = low_discrepancy_points(low, high, 4, skip=1)
-print("Starts shape:", starts.shape)
-print(starts)
+starts = eindir.low_discrepancy_points(low, high, 8)
+values = [obj.eval(row) for row in starts]
+best = int(np.argmin(values))
+print(starts[best], values[best])
 ```
 
-See the tutorials for full Objective trait usage, GLE, and surrogates.
-
-### GLE thermostat (standalone)
-
-```python
-from eindir import GleThermostat, optimal_sampling_drift
-import numpy as np
-
-drift = optimal_sampling_drift(omega0=0.2)
-gle = GleThermostat.canonical(drift, dt=0.01, temperature=1.0, mass=1.0)
-# Use with your own BAB loop or via anneal.gle_langevin
-print("GLE thermostat ready, ns auxiliary momenta:", drift.shape[0]-1)
+```text
+[1.28       2.84444444] 3.480375308641971
 ```
+
+`_core` takes contiguous float64 NumPy arrays only; `eindir.low_discrepancy_points` converts lists for you.
+
+### Rust
+
+An objective is a type that implements `Objective<f64>`: its dimension, its bounds and its value.
+`eval_batch` evaluates the rows of a 2-D array.
+
+```rust
+//! A sphere objective on a 2-D box, evaluated at eight Halton start points.
+//! The manual's Quickstart includes this file; `cargo run --example quickstart`.
+use eindir_core::{Bounds, Objective, low_discrepancy_points};
+use ndarray::{ArrayView1, array};
+
+struct Sphere {
+    bounds: Bounds<f64>,
+}
+
+impl Objective<f64> for Sphere {
+    fn dim(&self) -> usize {
+        self.bounds.dims
+    }
+
+    fn bounds(&self) -> &Bounds<f64> {
+        &self.bounds
+    }
+
+    fn eval(&self, x: ArrayView1<f64>) -> f64 {
+        x.iter().map(|xi| (xi - 1.0).powi(2)).sum()
+    }
+}
+
+fn main() {
+    let bounds = Bounds::new(array![-5.12, -5.12], array![5.12, 5.12], 1e-6);
+    let obj = Sphere { bounds };
+    let starts = low_discrepancy_points(obj.bounds(), 8, 1);
+    let values = obj.eval_batch(starts.view());
+    let best = (0..values.len())
+        .min_by(|&a, &b| values[a].total_cmp(&values[b]))
+        .expect("eight starts");
+    println!("{} {}", starts.row(best), values[best]);
+}
+```
+
+```text
+[1.2800000000000002, 2.844444444444443] 3.480375308641971
+```
+
+The file is `examples/quickstart.rs`, and `cargo run --example quickstart` runs it.
 
 ### Next steps
 
-- [tutorials/quickstart](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/quickstart.org) for a full Python Objective example.
-- [GLE thermostat tutorial](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/gle-thermostat.org).
-- [Surrogates tutorial](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/surrogates.org) (additive rank-1 + Chebyshev).
-- [Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) for the five-component algebra.
+- [Quickstart with Python](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/quickstart.org) adds a gradient and the pure-Python classes.
+- [Low-discrepancy points](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/low-discrepancy.org) covers shifted and corner-anchored designs.
+- [GLE thermostat](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/gle-thermostat.org) and [Surrogates](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/surrogates.org) are Rust-only.
+- [Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) shows where these objects go in the anneal drivers.
+- [Bindings](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindings.org) has the C and C++ interface.
 
 ## Tutorials
 
@@ -172,160 +217,375 @@ print(b.mkpoint())
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/quickstart.org
 
-This tutorial shows the core workflow: define or wrap an objective, generate
-low-discrepancy starts, and evaluate. All primitives are the same ones
-consumed by =anneal=.
+This tutorial wraps a Python function and its gradient as an objective, draws start points inside its bounds, and evaluates them.
+It needs `pip install eindir` and NumPy.
 
-### Prerequisites
+### Step 1: an objective with a gradient
 
-```bash
-pip install "eindir[all]"
-```
-
-### Step 1: Define a Python objective (or use builtin)
+`_core.Bounds(low, high, slack=1e-6)` is the box.
+`_core.PyObjective(fn, bounds, grad_fn=None)` wraps `fn`, which takes a 1-D float64 array and returns a float.
+`grad_fn`, when given, returns the gradient as an array of the same length.
 
 ```python
 import numpy as np
-from eindir import Objective, Bounds, low_discrepancy_points
+from eindir import _core
 
-class Rastrigin2D(Objective):
-    def __init__(self):
-        low = np.full(2, -5.12)
-        high = np.full(2, 5.12)
-        super().__init__(Bounds(low, high, 0.0))
+low = np.full(2, -5.12)
+high = np.full(2, 5.12)
 
-    def eval(self, x):
-        x = np.asarray(x, dtype=np.float64)
-        return float(10.0 * len(x) + np.sum(x**2 - 10.0 * np.cos(2.0 * np.pi * x)))
 
-obj = Rastrigin2D()
+def rastrigin(x):
+    return float(10.0 * len(x) + np.sum(x**2 - 10.0 * np.cos(2.0 * np.pi * x)))
+
+
+def rastrigin_grad(x):
+    return 2.0 * x + 20.0 * np.pi * np.sin(2.0 * np.pi * x)
+
+
+obj = _core.PyObjective(rastrigin, _core.Bounds(low, high), grad_fn=rastrigin_grad)
+print(obj.dim, obj.eval(np.zeros(2)), obj.grad(np.array([0.5, 0.0])))
 ```
 
-### Step 2: Low-discrepancy initialisation
+```text
+2 0.0 [1. 0.]
+```
+
+Without `grad_fn`, `obj.grad` raises `ValueError`.
+Python has no finite-difference fallback, so pass a gradient or difference the function yourself.
+
+### Step 2: start points
+
+`eindir.low_discrepancy_points(low, high, n, skip=1)` returns `n` Halton points in the box.
+The same arguments always give the same points, so a run can be repeated exactly.
 
 ```python
-starts = low_discrepancy_points(obj.bounds.low, obj.bounds.high, 8, skip=1)
-print("8 starts:\n", starts)
+import numpy as np
+import eindir
+from eindir import _core
 
-vals = [obj.eval(s) for s in starts]
-print("Values at starts:", vals)
+low = np.full(2, -5.12)
+high = np.full(2, 5.12)
+obj = _core.PyObjective(
+    lambda x: float(20.0 + np.sum(x**2 - 10.0 * np.cos(2.0 * np.pi * x))),
+    _core.Bounds(low, high),
+)
+
+starts = eindir.low_discrepancy_points(low, high, 8)
+values = np.array([obj.eval(row) for row in starts])
+best = int(np.argmin(values))
+print(starts.shape, best, starts[best], round(values[best], 6))
 ```
 
-### Step 3: Use with GLE or surrogates (see other tutorials)
+```text
+(8, 2) 0 [ 0.         -1.70666667] 15.601909
+```
 
-The same `obj` (or any class implementing the `Objective` protocol) can be passed to `anneal.gle_langevin`, surrogate fitting, QMC polish, etc.
+### Step 3: the pure-Python classes
 
-See:
-- [GLE thermostat tutorial](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/gle-thermostat.org)
-- [Surrogates tutorial](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/surrogates.org)
-- [Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) for the typed SA algebra.
+`eindir.NumLimit` and `eindir.ObjectiveFunction` are plain Python and separate from `_core`.
+A subclass of `ObjectiveFunction` implements `singlepoint`, `multipoint` and `__repr__`; calling it counts calls in `.calls`.
 
-## Low-discrepancy points & sampling
+```python
+import numpy as np
+import eindir
+
+
+class Sphere(eindir.ObjectiveFunction):
+    def singlepoint(self, pos):
+        return float(np.sum(pos**2))
+
+    def multipoint(self, pos):
+        return np.sum(pos**2, axis=-1)
+
+    def __repr__(self):
+        return "Sphere"
+
+
+limits = eindir.NumLimit(low=np.full(2, -1.0), high=np.full(2, 1.0), dims=2)
+f = Sphere(limits)
+print(f(np.array([0.5, 0.5])), f(np.array([[1.0, 0.0], [0.0, 0.0]])), f.calls)
+```
+
+```text
+0.5 [1. 0.] 2
+```
+
+Pass `dims` to `NumLimit`: it defaults to 1, and `ObjectiveFunction` uses it to tell one point from many.
+
+### Where to go next
+
+The GLE thermostat, the surrogates and the gradient adapters are Rust-only; see [GLE thermostat](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/gle-thermostat.org) and [Surrogates](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/surrogates.org).
+[Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) shows where these objects go in the anneal drivers.
+
+## Low-discrepancy points
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/low-discrepancy.org
 
-=eindir= provides reproducible bounded low-discrepancy (Halton-based) point
-sets used for pilots, initialisation, QMC polish, and surrogate fitting
-across the simmAnneal stack.
+This tutorial draws Halton point sets in a box: a plain design, shifted replicas of it and a design that starts at the corners.
+Coordinate `i` of Halton point `k` is the radical inverse of `k` in the `i`-th prime: the digits of `k` in that base, mirrored at the radix point.
 
-### API
+### Python
 
-- `low_discrepancy_points(low, high, n, skip=1)`
-- `halton_unit(skip, dim)` (unit hypercube)
-
-### Example: 2D starts for a bound-constrained problem
+`eindir.low_discrepancy_points(low, high, n, skip=1)` returns an `(n, d)` NumPy array.
+Row `r` is Halton point `skip + r` scaled to the box, so `skip=1` leaves out the corner `low` that point 0 maps to.
 
 ```python
 import numpy as np
-from eindir import low_discrepancy_points, Bounds
+import eindir
 
 low = np.array([-5.12, -5.12])
 high = np.array([5.12, 5.12])
-starts = low_discrepancy_points(low, high, 16, skip=42)
-print(starts.shape)  # (16, 2)
-print("First 3:", starts[:3])
+
+starts = eindir.low_discrepancy_points(low, high, 16)
+print(starts.shape, starts[0])
+assert np.all((starts >= low) & (starts <= high))
+
+# skip continues the sequence: rows 8.. of one call are rows 0.. of the next.
+more = eindir.low_discrepancy_points(low, high, 8, skip=9)
+assert np.array_equal(more, starts[8:])
 ```
 
-### Why it matters
+```text
+(16, 2) [ 0.         -1.70666667]
+```
 
-Low-discrepancy starts give better coverage than random for the same N, especially useful for Bayesian pilots, surrogate fitting, and QMC polish.
-The skip/seed controls reproducibility across runs and languages.
+`eindir._core.shifted_low_discrepancy_points(low, high, n, skip=1, seed=0)` adds a random shift modulo 1 to every point before scaling, with the shift drawn from `seed`.
+It returns a list of rows, not an array.
 
-See also [using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) (QMC starts for the mixer, polish, etc.).
+```python
+import numpy as np
+from eindir import _core
 
-## GLE coloured-noise thermostat
+low = np.array([-5.12, -5.12])
+high = np.array([5.12, 5.12])
+
+a = np.asarray(_core.shifted_low_discrepancy_points(low, high, 16, 1, 3))
+b = np.asarray(_core.shifted_low_discrepancy_points(low, high, 16, 1, 3))
+c = np.asarray(_core.shifted_low_discrepancy_points(low, high, 16, 1, 4))
+assert np.array_equal(a, b) and not np.array_equal(a, c)
+print(a.shape)
+```
+
+```text
+(16, 2)
+```
+
+Unlike `eindir.low_discrepancy_points`, the `_core` function takes contiguous float64 arrays only.
+
+### Rust
+
+The Rust crate also has `halton_unit` for one point in the unit cube and `boundary_anchored_low_discrepancy_points`, which puts the corners and the centre of the box first when there is room for them.
+Without room for every corner, it starts with `low`, `high` and the centre.
+
+```rust
+//! Halton designs in a box: the plain design, a seeded shifted replica and a
+//! design anchored at the corners. The low-discrepancy tutorial includes
+//! this file; `cargo run --example low_discrepancy`.
+use eindir_core::{
+    Bounds, boundary_anchored_low_discrepancy_points, halton_unit, low_discrepancy_points,
+    shifted_low_discrepancy_points,
+};
+use ndarray::array;
+
+fn main() {
+    // Axis i of Halton point k is the radical inverse of k in the i-th prime.
+    assert_eq!(halton_unit(1, 2), array![0.5, 1.0 / 3.0]);
+
+    let bounds = Bounds::new(array![-5.12, -5.12], array![5.12, 5.12], 0.0);
+
+    let starts = low_discrepancy_points(&bounds, 16, 1);
+    assert_eq!(starts.shape(), &[16, 2]);
+    assert!(starts.outer_iter().all(|x| bounds.contains(x)));
+    println!("first start {}", starts.row(0));
+
+    // The same seed gives the same replica; a different seed shifts the design.
+    let a = shifted_low_discrepancy_points(&bounds, 16, 1, 3);
+    let b = shifted_low_discrepancy_points(&bounds, 16, 1, 3);
+    let c = shifted_low_discrepancy_points(&bounds, 16, 1, 4);
+    assert_eq!(a, b);
+    assert_ne!(a, c);
+
+    // Four corners and the centre fit in the first five rows of a 2-D design.
+    let anchored = boundary_anchored_low_discrepancy_points(&bounds, 16, 1);
+    assert_eq!(anchored.row(0), array![-5.12, -5.12]);
+    assert_eq!(anchored.row(3), array![5.12, 5.12]);
+    assert_eq!(anchored.row(4), array![0.0, 0.0]);
+    assert_eq!(anchored.row(5), starts.row(5));
+    println!("anchored rows 0..5 hold the corners and the centre");
+}
+```
+
+`cargo run --example low_discrepancy` prints:
+
+```text
+first start [0, -1.706666666666667]
+anchored rows 0..5 hold the corners and the centre
+```
+
+The Python and Rust functions give the same points for the same arguments.
+
+### Choosing the arguments
+
+- Use `skip` to continue a sequence across calls, for example to add points to a pilot design without repeating any.
+- Use the shifted version when you need several independent designs of the same size, such as one per replica, or an error estimate across shifts.
+- Use the anchored version when the optimum may sit on the boundary; a plain Halton design never hits a corner after point 0.
+- In many dimensions, axes built on large primes can line up in pairs for small `n`.
+
+## GLE thermostat
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/gle-thermostat.org
 
-White-noise Langevin critically damps only one frequency. For ill-conditioned
-objectives (wide spread of Hessian eigenvalues) most modes are far from
-critical and decorrelate slowly.
+This tutorial builds the coloured-noise thermostat of the generalized Langevin equation (GLE), starts it at equilibrium and checks that the momenta keep their thermal variance.
+The thermostat is Rust-only; Python has no binding for it.
+[The GLE thermostat](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/gle.org) explains what it computes and why.
 
-The GLE (Ceriotti-Bussi-Parrinello form) replaces white noise with coloured
-noise generated from auxiliary momenta whose drift matrix shapes a
-frequency-dependent friction. A well-chosen drift (optimal-sampling) makes
-efficiency nearly flat across a target band.
+### The program
 
-### API (from eindir)
+```rust
+//! The coloured-noise GLE thermostat on its own: build the optimal-sampling
+//! drift, start from the stationary distribution and check that the
+//! physical momentum keeps its thermal variance. The GLE tutorial includes
+//! this file; `cargo run --example gle_thermostat`.
+use eindir_core::{GleThermostat, OPTIMAL_SAMPLING_NS, optimal_sampling_drift};
+use ndarray::Array2;
+use rand::SeedableRng;
+use rand::rngs::StdRng;
 
-```python
-from eindir import GleThermostat, optimal_sampling_drift, matrix_exp, ldl_sqrt
-import numpy as np
+fn main() {
+    let mut rng = StdRng::seed_from_u64(0);
 
-drift = optimal_sampling_drift(omega0=0.2)   # covers [omega0, 100*omega0]
-gle = GleThermostat.canonical(drift, dt=0.01, temperature=1.0, mass=1.0)
+    // Flat sampling efficiency over [omega0, 100 omega0], in inverse time units.
+    let omega0 = 0.2;
+    let drift = optimal_sampling_drift(omega0);
+    assert_eq!(drift.nrows(), OPTIMAL_SAMPLING_NS + 1);
 
-# Stationary sample for auxiliary state (ns+1, dim)
-ns = drift.shape[0] - 1
-c = np.eye(ns+1) * 1.0   # temperature-scaled covariance
-s = gle.sample_stationary(c, dim=2, mass=1.0)  # (ns+1, 2)
+    // Reduced units: kb = 1, so the momentum variance is the temperature.
+    let (dt, temperature, kb) = (0.01, 1.0, 1.0);
+    let gle = GleThermostat::canonical(&drift, dt, temperature, kb);
+
+    // Row 0 is the mass-scaled physical momentum, rows 1..=ns the auxiliary ones.
+    let covariance = Array2::<f64>::eye(gle.ns + 1) * temperature;
+    let dim = 4;
+    let mut state = gle.sample_stationary(&covariance, dim, kb, &mut rng);
+
+    let steps = 20_000;
+    let mut p2 = 0.0;
+    for _ in 0..steps {
+        gle.step(&mut state.view_mut(), &mut rng);
+        p2 += state.row(0).mapv(|p| p * p).sum();
+    }
+    let mean_p2 = p2 / (steps * dim) as f64;
+    println!("<p^2> = {mean_p2:.3} over {steps} steps, kB T = {temperature}");
+    assert!((mean_p2 - temperature).abs() < 0.1);
+}
 ```
 
-### Usage patterns
+In a crate of your own it needs `cargo add eindir-core ndarray@0.17 rand@0.9`.
+`cargo run --example gle_thermostat` in the repository prints a value near 1:
 
-- Standalone thermostat in custom integrators.
-- Via `anneal.gle_langevin` (full annealing driver, epoch-wise temperature, gradient-driven BAB + GLE).
-- The same drift matrix is reusable; correctness is set by the covariance C, acceleration by the drift A (a-la-carte decoupling).
+```text
+<p^2> = 0.970 over 20000 steps, kB T = 1
+```
 
-See the source comments in `eindir/src/gle.rs` and `anneal/src/methods/gle_langevin.rs` for the BAB propagator, matrix_exp (Taylor + scaling-squaring), and ldl_sqrt (stabilized for small dt).
+### What each call does
 
-### Tie-in to anneal
+- `optimal_sampling_drift(omega0)` returns the drift matrix `A`, square of size `OPTIMAL_SAMPLING_NS + 1` (13).
+  It is a fitted reference scaled by `omega0`, so the band that it samples about evenly is `[omega0, 100 omega0]`.
+  Pick `omega0` near the slowest frequency you want to sample, in inverse units of `dt`.
+- `GleThermostat::canonical(&drift, dt, temperature, kb)` precomputes the propagator `T = exp(-dt A)` and the noise factor `S` for one step.
+  The fourth argument is Boltzmann's constant, not a mass; there is no mass argument because the state holds mass-scaled momenta.
+- `sample_stationary(&c, dim, kb, &mut rng)` draws a state of shape `(ns + 1, dim)` from the stationary law `N(0, kb c)`.
+  Pass the covariance the thermostat was built with, `temperature * I` for `canonical`.
+- `step(&mut state.view_mut(), &mut rng)` applies `s <- T s + S xi` in place.
+  Row 0 is the physical momentum of each coordinate and rows 1 to `ns` are the auxiliary momenta.
 
-The GLE driver occupies the `Move` slot of the five-component algebra.
-One fitted drift therefore accelerates every gradient-capable driver (plain SA, HMC, Bayesian mixer, ...) with no per-driver code.
+### In an integrator
 
-## Surrogates (additive, Chebyshev, reduced)
+The thermostat only updates momenta, and each call to `step` advances them by the `dt` it was built with, so call it once per timestep.
+The GLE driver of anneal calls it after the force kick that ends the step.
+[Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) says where it plugs in.
+
+## Surrogates
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/tutorials/surrogates.org
 
-### Surrogates (additive, Chebyshev, reduced)
+This tutorial fits an additive surrogate on a Halton pilot, draws proposals from it, and searches a function along one direction with a reduced objective.
+The surrogates are Rust-only.
+[Surrogates](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/surrogates.org) explains the models.
 
-Surrogates give cheap values (and sometimes gradients) for pilots, dimension collapse, and independence proposals while the true objective is only evaluated for acceptance or the reported best.
+### The program
 
-### Additive (rank-1) surrogate
+```rust
+//! An additive Chebyshev surrogate fitted on a Halton pilot, its tempered
+//! independence proposals, and a one-dimensional reduced objective. The
+//! surrogates tutorial includes this file; `cargo run --example surrogates`.
+use eindir_core::{
+    AdditiveSurrogate, Bounds, Objective, Rastrigin, ReducedObjective, low_discrepancy_points,
+};
+use ndarray::{Array1, ArrayView1, array};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
 
-Fits a separable model c + sum_j g_j(x_j) via backfitting on a pilot design.
-For separable objectives the tempered density factorises; one global draw places every coordinate at its own tempered optimum (O(d) cost, no curse of dimensionality).
-Metropolis correction on the true f removes bias.
+fn main() {
+    let bounds = Bounds::new(array![-2.0, -2.0, -2.0], array![2.0, 2.0, 2.0], 0.0);
+    let f = |x: ArrayView1<f64>| x[0] * x[0] + (2.0 * x[1]).sin() + 0.5 * x[2];
 
-See `anneal.additive_independence` (uses eindir surrogates under the hood) and the rank-1 independence driver in the IISE manuscript.
+    // Fit c + sum_j g_j(x_j), each g_j a degree-8 Chebyshev series.
+    let pilot = low_discrepancy_points(&bounds, 128, 1);
+    let y: Array1<f64> = pilot.outer_iter().map(f).collect();
+    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), 8);
 
-### Total-degree Chebyshev + active subspace
+    // The function is separable, so the fit is close on points it has not seen.
+    let fresh = low_discrepancy_points(&bounds, 64, 1000);
+    let worst = fresh
+        .outer_iter()
+        .map(|x| (surrogate.value(x) - f(x)).abs())
+        .fold(0.0, f64::max);
+    println!("worst error {worst:.2e} on 64 new points");
+    assert!(worst < 1e-2);
 
-ReducedObjective (active subspace from pilot gradient covariance) + total-degree Chebyshev on the reduced box.
-Supplies both cheap value and analytic gradient.
+    // Independence proposals from exp(-(f - f_min) / T), one coordinate at a time.
+    let mut rng = StdRng::seed_from_u64(0);
+    let proposals = surrogate.sample(5, 1.0, 256, &mut rng);
+    assert!(proposals.outer_iter().all(|x| bounds.contains(x)));
 
-Used for dimension collapse in high-D CUTEst runs and as a cheap Obj for HMC etc.
-
-### API surface (Python)
-
-```python
-from eindir import AdditiveSurrogate, ChebyshevSurrogate, ReducedObjective
-# ... fit on pilot data, then use .eval(x) or pass to anneal drivers
+    // Search 2-D Rastrigin along the diagonal x = (r, r) only.
+    let reduced = ReducedObjective::new(
+        Rastrigin::<2>::new(),
+        array![0.0, 0.0],
+        array![[1.0], [1.0]],
+        Bounds::new(array![-5.12], array![5.12], 0.0),
+    );
+    assert_eq!(Objective::dim(&reduced), 1);
+    println!(
+        "reduced Rastrigin at r = 1: {}",
+        reduced.eval(array![1.0].view())
+    );
+}
 ```
 
-The same fitted surrogate object can be read at the Obj slot (for cheap evals) or the Move slot (as an independence proposal, corrected by Metropolis on the true objective).
-This is the concrete unification payoff.
+In a crate of your own it needs `cargo add eindir-core ndarray@0.17 rand@0.9`.
+`cargo run --example surrogates` in the repository prints:
+
+```text
+worst error 5.24e-3 on 64 new points
+reduced Rastrigin at r = 1: 2
+```
+
+### What each call does
+
+- `AdditiveSurrogate::fit(x, y, bounds, degree)` fits `c + sum_j g_j(x_j)`, with each `g_j` a Chebyshev series up to degree `degree` in coordinate `j`.
+  The rows of `x` are the pilot points and `y` their values; it needs more rows than `degree`.
+  It runs 12 backfitting passes, refitting one coordinate at a time against the residual of the others; `fit_backfit` takes the number of passes.
+- `value` and `gradient` evaluate the fit; the surrogate also implements `Objective` and `Gradient`, so any driver can use it in place of the true function.
+- `sample(n, temperature, grid_m, &mut rng)` draws `n` points from `exp(-(f - f_min) / T)` of the fit, one coordinate at a time by inverse CDF on a grid of `grid_m` nodes.
+  `temperature` is in the units of the fitted values.
+  These are proposals: a sampler should accept or reject them with the true objective.
+- `ReducedObjective::new(inner, origin, basis, bounds)` evaluates `inner` at `origin + basis r`, clipped to the box of `inner`, where `r` lives in the box `bounds` of dimension `basis.ncols()`.
+  Here the basis is the diagonal, so `r = 1` is the point `(1, 1)`.
+- `ChebyshevSurrogate::new(bounds, terms, coeffs)` is a total-degree Chebyshev polynomial with given coefficients, for use on the reduced box; eindir does not fit it.
+
+Write `Objective::dim(&reduced)` when the type also implements `Gradient`, since `reduced.dim()` is then ambiguous.
 
 ## Installation
 
@@ -710,11 +970,74 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/refer
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/api-primitives.org
 
-### API Primitives (Python)
+The Python package has two layers: `eindir._core`, the extension that is compiled from `eindir-core`, and `eindir`, which is pure Python.
+It covers much less than the Rust crate.
 
-See the Python package `eindir` (re-exports from `eindir._core` plus pure-Python helpers) and the Rust docs (via sphinxcontrib_rust in this Sphinx build).
+### eindir._core
 
-Core symbols: `Objective`, `Bounds`, `low_discrepancy_points`, `halton_unit`, `GleThermostat`, `optimal_sampling_drift`, `AdditiveSurrogate`, `ChebyshevSurrogate`, `ReducedObjective`, and the various builtin objectives.
+| Name | What it is |
+|---|---|
+| `__version__` | The version of `eindir-core` that the extension was built from. `eindir.__version__` does not exist. |
+| `Bounds(low, high, slack=1e-6)` | A box, with the attributes `dims` and `slack` and the methods `contains(x)` and `clip(x)`. |
+| `FPair(pos, val)` | A position and its value, with the attributes `pos` and `val`. |
+| `PyObjective(fn_, bounds, grad_fn=None)` | A Python function as an objective, with the attributes `dim` and `bounds` and the methods `eval(x)` and `grad(x)`. |
+| `low_discrepancy_points(low, high, n, skip=1)` | Halton points in the box, as a list of rows. |
+| `shifted_low_discrepancy_points(low, high, n, skip=1, seed=0)` | Halton points with a shift that the seed determines, as a list of rows. |
+
+Every array argument is a contiguous 1-D float64 NumPy array.
+Lists, integer arrays and strided views raise `TypeError`.
+
+- `Bounds` raises `ValueError` when the lengths differ, when there is no coordinate, for a bound that is not finite, for `low[i] > high[i]` and for a slack that is negative or not finite.
+  The point functions check their bounds in the same way.
+- `Bounds.clip` raises `ValueError` for a point of the wrong length, and `Bounds.contains` returns False.
+- `PyObjective.eval` does not check the length of `x`.
+  An exception from `fn_` reaches the caller.
+- `PyObjective.grad` raises `ValueError` without `grad_fn`.
+- A `PyObjective` that is used from another thread than the one that made it raises `pyo3_runtime.PanicException`.
+  This is a `BaseException`, so `except Exception` does not catch it.
+
+### eindir
+
+| Name | What it is |
+|---|---|
+| `low_discrepancy_points(low, high, n, skip=1)` | Halton points in the box, as an array of shape `(n, d)`. It takes any sequence of numbers. |
+| `NumLimit(low, high, slack=1e-6, dims=1)` | A box with `check(pos)`, which raises `OutOfBounds`, `mkpoint()` and `clip(point)`. Pass `dims`. |
+| `FPair(pos, val)` | A position and its value. `EvalFunc(f)` sets `val` to `f(pos)`. It is not the class `_core.FPair`. |
+| `ObjectiveFunction(limits, global_min=None)` | An abstract base class. A subclass has `singlepoint`, `multipoint` and `__repr__`, and `calls` counts the calls. |
+| `OutOfBounds(message)` | The `ValueError` that `NumLimit.check` raises. |
+| `styblinski_tang(array, *, axis=-1, xp=None)` | The Styblinski-Tang function along `axis`, for arrays of any library with the array API. |
+| `TvmFfiObjective(value, gradient=None, *, tvm_ffi=None)` | An objective made of tvm-ffi functions, with `eval(x)` and `grad(x)`. See [Bindings](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindings.org). |
+
+These keep arrays on their device:
+
+| Name | What it does |
+|---|---|
+| `array_namespace(*arrays)` | The array API namespace that the arrays share. |
+| `array_device(array)` | The device of the array. |
+| `placement(array)` | Namespace and device together, as an `ArrayPlacement`. |
+| `ArrayPlacement(namespace, device)` | What `placement` returns. |
+| `require_same_placement(reference, *arrays)` | Raises `ValueError` unless every array has the namespace and the device of `reference`. |
+| `to_namespace_device(array, *, xp, device, dtype=None)` | Converts with `xp.asarray` and puts the result on `device`. |
+| `to_reference(array, reference, *, dtype=None)` | Converts to the namespace and the device of `reference`. |
+| `dlpack_device(array)` | `array.__dlpack_device__()`, or `TypeError` for an array without it. |
+| `tvm_ffi_tensor(array, *, tvm_ffi=None)` | A tvm-ffi tensor on the memory of the array. It needs the package `apache-tvm-ffi`. |
+| `tvm_ffi_tensor_metadata(array)` | Shape, dtype and device of a DLPack array, as a `TvmFfiTensorMetadata`. |
+| `TvmFfiTensorMetadata(shape, dtype, device, dlpack_device)` | What `tvm_ffi_tensor_metadata` returns. |
+
+`eindir.viz.viz2d.Plot2dObj` plots an `ObjectiveFunction` of two variables, and needs the extra `plotter`.
+
+### Rust only
+
+These have no Python binding:
+
+- `Objective` and the other traits, the fallible traits and their adapters;
+- the gradient adapters `AnalyticGradient`, `FiniteDiffGradient` and `ForwardAd`;
+- `halton_unit`, `halton_points` and `boundary_anchored_low_discrepancy_points`;
+- the thermostat: `GleThermostat`, `optimal_sampling_drift`, `matrix_exp` and `ldl_sqrt`;
+- the surrogates `AdditiveSurrogate`, `ChebyshevSurrogate` and `ReducedObjective`;
+- the test functions `Rastrigin`, `Rosenbrock`, `Ackley` and `StybTang2D`.
+
+See the [Rust API reference](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/rust-api.org).
 
 ## Bindings
 
@@ -953,6 +1276,7 @@ Python code follows `ruff`.
 
 Rust tests live under `tests/` and in the modules under `src/`, and Python tests under `pytest/`.
 CI runs both on Linux and macOS with Python 3.10 to 3.13, building the package with pip and maturin (`.github/workflows/ci.yml`).
+It also runs `tools/check_org_examples.py`, which runs the Python blocks of this manual and the programs that it includes from `examples/`, and compares what they print with the page.
 
 ## Best Practices
 
@@ -1341,6 +1665,10 @@ pixi run -e docs docbld     # Org to RST, then Sphinx HTML in docs/build/
 `docbld` runs `orgbld` (Emacs exports `docs/orgmode/` to `docs/source/`) and installs `sphinx-rustdocgen` into the environment on its first run.
 Keep the build free of Sphinx warnings.
 
+A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the program.
+`tools/check_org_examples.py` runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
+Run it from the repository root with a Python that has eindir and `apache-tvm-ffi`.
+
 After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
 
 ```bash
@@ -1385,7 +1713,7 @@ Under rustup, set `RUSTUP_TOOLCHAIN=stable`.
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/skills/eindir-python/SKILL.md
 
-Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an example from the eindir manual fails with ImportError, or when an eindir call raises TypeError, ValueError or PanicException.
+Use the eindir Python package to build box bounds, wrap a Python function and optionally its gradient as an objective, and draw bounded Halton (low-discrepancy) start points, through eindir and its Rust extension eindir._core. Says which names exist in Python and which are Rust-only (the generalized Langevin equation (GLE) thermostat, the surrogates, the gradient adapters, the builtin objective types), and which argument types and exceptions trip callers up. Use when writing Python against eindir, when an import from eindir fails, or when an eindir call raises TypeError, ValueError or PanicException.
 
 ### What exists where
 
@@ -1397,7 +1725,6 @@ The Python surface is two modules:
 | `eindir._core` (Rust) | `Bounds`, `PyObjective`, `FPair`, `low_discrepancy_points`, `shifted_low_discrepancy_points`, `__version__` |
 
 The rest of the crate has no Python binding: `GleThermostat`, `optimal_sampling_drift`, `matrix_exp`, `ldl_sqrt`, `halton_unit`, `AdditiveSurrogate`, `ChebyshevSurrogate`, `ReducedObjective`, the `Objective` trait, `FiniteDiffGradient`, `AnalyticGradient` and the builtin objective types (`Rastrigin`, `Rosenbrock`, `Ackley`, `StybTang2D`).
-The manual's Quickstart and its Python quickstart, low-discrepancy, GLE and surrogate tutorials import some of these from `eindir`, so those examples stop with ImportError.
 For the GLE thermostat and the surrogates, write Rust (the `eindir-rust` skill).
 
 `scripts/surface.py` checks this table against the installed package.
