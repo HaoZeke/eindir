@@ -49,10 +49,6 @@ html_theme = "shibuya"
 html_static_path = ["_static"]
 # Written at the repository root by scripts/llms/build_llms.py; robots.txt lives under docs/.
 html_extra_path = ["404.html", "../../llms.txt", "../../llms-full.txt", "../robots.txt"]
-html_js_files = [
-    ("https://antics-api.turtletech.us/antics.js", {"defer": "defer"}),
-]
-
 html_theme_options = {
     "github_url": "https://github.com/HaoZeke/eindir",
     "light_logo": "_static/eindir_logo.png",
