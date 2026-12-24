@@ -48,7 +48,7 @@ Rust API (``eindir-core``)
 html_theme = "shibuya"
 html_static_path = ["_static"]
 # Written at the repository root by scripts/llms/build_llms.py; robots.txt lives under docs/.
-html_extra_path = ["../../llms.txt", "../../llms-full.txt", "../robots.txt"]
+html_extra_path = ["404.html", "../../llms.txt", "../../llms-full.txt", "../robots.txt"]
 html_js_files = [
     ("https://antics-api.turtletech.us/antics.js", {"defer": "defer"}),
 ]
@@ -84,7 +84,7 @@ html_context = {
     "source_user": "HaoZeke",
     "source_repo": "eindir",
     "source_version": "main",
-    "source_docs_path": "/docs/source/",
+    "source_docs_path": "/docs/orgmode/",
 }
 
 html_sidebars = {
@@ -96,3 +96,16 @@ html_sidebars = {
 }
 
 html_baseurl = "https://eindir.rgoswami.me/"
+
+
+def _link_org_chapter(app, pagename, templatename, context, doctree):
+    """Point the edit link at the chapter, omitting generated reference pages."""
+    from pathlib import Path
+
+    chapter = Path(app.srcdir).parent / "orgmode" / f"{pagename}.org"
+    if context.get("page_source_suffix"):
+        context["page_source_suffix"] = ".org" if chapter.is_file() else None
+
+
+def setup(app):
+    app.connect("html-page-context", _link_org_chapter)
