@@ -1,11 +1,8 @@
 //! Adapter wrapping a Python callable into the Rust `Objective<f64>` trait.
 //!
-//! The numpy 0.26 crate is built against ndarray 0.16, while the rest of
-//! eindir-core uses ndarray 0.17. To avoid an ABI mismatch between the two
-//! ndarray copies, we cross the pyo3 boundary as `&[f64]` / `Vec<f64>` and
-//! reconstruct ndarray 0.17 `Array1<f64>` / `ArrayView1<f64>` on the Rust
-//! side via `Array1::from_vec` / `ArrayView1::from`. A gradient may have a
-//! stride, so it crosses element by element.
+//! A point crosses as a contiguous slice of `f64` and is copied into an owned
+//! array. A gradient may be a view with a stride, so its elements are copied
+//! in order.
 
 use crate::{Bounds, DifferentiableObjective, FPair, Objective, gradient::Gradient};
 use ndarray::{Array1, ArrayView1};
@@ -58,7 +55,7 @@ fn validate_bounds_inputs(low: &[f64], high: &[f64], slack: f64) -> PyResult<()>
 }
 
 /// pyo3-exposed wrapper around `Bounds<f64>` constructed from numpy arrays.
-#[pyclass(name = "Bounds")]
+#[pyclass(name = "Bounds", from_py_object)]
 #[derive(Clone)]
 pub struct PyBounds {
     pub(crate) inner: Bounds<f64>,
@@ -117,7 +114,7 @@ impl PyBounds {
 }
 
 /// pyo3-exposed wrapper around `FPair<f64>`.
-#[pyclass(name = "FPair")]
+#[pyclass(name = "FPair", from_py_object)]
 #[derive(Clone)]
 pub struct PyFPair {
     pub(crate) inner: FPair<f64>,
@@ -195,7 +192,11 @@ impl PyObjective {
                 "PyObjective was constructed without a grad_fn; supply grad_fn=... for native gradients (Ceres style) or wrap with FiniteDiffGradient",
             ));
         };
-        grad_fn.call1(py, (to_numpy(py, x),))?.extract(py)
+        // `FromPyObject` for an array reports a cast error, which is not `PyErr`.
+        grad_fn
+            .call1(py, (to_numpy(py, x),))?
+            .extract(py)
+            .map_err(Into::into)
     }
 }
 

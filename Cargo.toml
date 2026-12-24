@@ -1,6 +1,6 @@
 [package]
 name = "eindir-core"
-version = "0.10.0"
+version = "0.11.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
@@ -23,9 +23,9 @@ autodiff = ["dep:num-dual", "dep:nalgebra"]
 [dependencies]
 thiserror = "2"
 ndarray   = "0.17"
-dlpk      = { version = "0.1.5", features = ["ndarray", "half"] }
-pyo3      = { version = "0.26", features = ["extension-module", "abi3-py310"], optional = true }
-numpy     = { version = "0.26", optional = true }
+dlpk      = { version = "0.4.1", features = ["ndarray", "half"] }
+pyo3      = { version = "0.29", features = ["extension-module", "abi3-py310"], optional = true }
+numpy     = { version = "0.29", optional = true }
 num-traits  = "0.2"
 num-dual    = { version = "0.13", optional = true }
 nalgebra    = { version = "0.34", optional = true }

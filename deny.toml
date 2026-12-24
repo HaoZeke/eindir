@@ -7,12 +7,6 @@ all-features = true
 [advisories]
 version = 2
 yanked = "deny"
-# Both are fixed in pyo3 0.29, which numpy 0.26 and dlpk 0.1.5 do not accept.
-# Remove the entries when those versions move.
-ignore = [
-    { id = "RUSTSEC-2026-0176", reason = "pyo3 0.26: `nth` and `nth_back` of list and tuple iterators, which neither this crate nor numpy or dlpk calls." },
-    { id = "RUSTSEC-2026-0177", reason = "pyo3 0.26: `PyCFunction::new_closure`, which neither this crate nor numpy or dlpk calls." },
-]
 
 [licenses]
 version = 2
