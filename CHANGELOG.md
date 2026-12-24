@@ -6,6 +6,50 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.11.0](https://github.com/HaoZeke/eindir/tree/v0.11.0) - 2026-12-24
+
+### Security
+
+- The dependencies are ``pyo3`` 0.29, ``numpy`` 0.29 and ``dlpk`` 0.4.1.
+  ``pyo3`` 0.29 fixes RUSTSEC-2026-0176 and RUSTSEC-2026-0177, so those advisories are no longer ignored.
+  ``PyBounds`` and ``PyFPair`` opt in to ``FromPyObject``, and a gradient array's cast error is mapped to ``PyErr``.
+
+### Added
+
+- ``Bounds::try_mkpoint`` draws the same point as ``Bounds::mkpoint`` and returns ``Error::OutOfBounds`` where that one panics: at a bound that is not finite, and at a width that overflows.
+  The message names the coordinate, and so does the message of the panic.
+- ``PyObjective::try_call`` and ``PyObjective::try_call_grad`` return the exception of the Python callable, where the methods of ``Objective`` and ``Gradient`` panic with it.
+
+### Developer
+
+- CI compares ``Cargo.lock`` with the published advisories by the policy in ``deny.toml``.
+  A yanked crate is refused.
+- ``AdditiveSurrogate::fit`` checks the number of pilot points first and takes each column mean from the sum of that column.
+  The fit keeps its bits.
+
+### Changed
+
+- A Rust program that uses the feature ``capi`` or ``py-objective`` moves to the same ``dlpk``, ``pyo3`` and ``numpy``.
+  The callback types of the module ``ffi`` name ``DLManagedTensorVersioned`` of ``dlpk``, 0.1.5 in 0.10.0, and ``PyObjective`` names types of ``pyo3``, 0.26 in 0.10.0.
+  The C header, the layouts of the C structures and the Python package keep their interface.
+- The crate depends on ``rgsafemath-core`` 0.11, which changes the last bits of ``Ackley`` and ``Rastrigin``.
+  At 20000 points in four dimensions the values differ from 0.10.0 by at most 3.8e-16 of their size, and the gradients by at most 6.3e-16 of their largest component.
+  ``Rosenbrock`` returns the same bits.
+  Reference values that are compared bit for bit have to be written again.
+
+### Fixed
+
+- A Rust driver takes a gradient that a Python callable returns as a view with a stride, such as ``jacobian[:, 0]``.
+  It panicked, although ``PyObjective.grad`` in Python returned the same array.
+- The Halton designs write each row into the array they return, and the primes after the constant table live in a vector that may be empty.
+  A panic while one thread holds that vector no longer makes every later design panic.
+  The points keep their bits.
+- ``halton_points``, ``shifted_halton_points`` and the designs that are built on them take bounds that are not contiguous, such as every second element of a longer array.
+  They panicked when ``Bounds::low`` had a stride.
+- The edit link on each page of the manual opens its Org source, and a generated reference page without an Org chapter has none.
+  A missing page returns HTTP 404 with links to the manual.
+
+
 ## [0.10.0](https://github.com/HaoZeke/eindir/tree/v0.10.0) - 2026-12-23
 
 ### Removed
