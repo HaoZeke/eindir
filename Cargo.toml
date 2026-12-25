@@ -15,15 +15,15 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [features]
 default = []
-capi = []
-py-objective = ["dep:pyo3", "dep:numpy", "dlpk/pyo3"]
+capi = ["dep:dlpk"]
+py-objective = ["dep:pyo3", "dep:numpy"]
 python = ["py-objective"]
 autodiff = ["dep:num-dual", "dep:nalgebra"]
 
 [dependencies]
 thiserror = "2"
 ndarray   = "0.17"
-dlpk      = { version = "0.4.1", features = ["ndarray", "half"] }
+dlpk      = { version = "0.4.1", features = ["ndarray", "half"], optional = true }
 pyo3      = { version = "0.29", features = ["extension-module", "abi3-py310"], optional = true }
 numpy     = { version = "0.29", optional = true }
 num-traits  = "0.2"
