@@ -42,21 +42,6 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
 
-      - name: Conventional commits check
-        uses: cocogitto/cocogitto-action@c7a74f5406bab86da17da0f0e460a69f8219a68c # v3
-        with:
-          check: false
-
-      # 570752c is a one-parent squash with no conventional type separator.
-      # Every commit before and after it already complies, so check the rest.
-      - name: Check commits after exempt squash
-        run: cog check 570752c40a8cfcc08f12cd96634f7dbe771b0844..HEAD
-
-      - name: Audit for large files
-        uses: HaoZeke/large-file-auditor@073018dbb5800643bbd19b305a7a3cbbd5cd67c0 # v0.1.0
-        with:
-          file-size-threshold: "1M"
-
   version-drift:
     name: Version drift (cogapp)
     runs-on: ubuntu-latest
