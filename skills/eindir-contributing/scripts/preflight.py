@@ -19,7 +19,9 @@ Each check prints ok, FAIL or skip:
   the --subject text, starts with a type that cog accepts and does not
   end with a period;
 - fragment needed: with --base, a change outside docs/ since the merge
-  base, committed or not, comes with a new fragment.
+  base, committed or not, comes with a new fragment. A prepared release
+  passes when CHANGELOG.md gained the section of the version in
+  Cargo.toml, because towncrier removes the fragments it writes there.
 
 Run it from inside the eindir checkout that holds this skill, or from
 any directory of another eindir checkout. Needs Python 3.11 or newer
@@ -180,6 +182,14 @@ def check_subjects(repo, subjects):
         report("ok", "subjects", f"{len(subjects)} checked")
 
 
+def prepared_release(repo, base):
+    """The version whose CHANGELOG.md section is new since base, or None."""
+    version = tomllib.loads((repo / "Cargo.toml").read_text())["package"]["version"]
+    heading = f"+## [{version}]("
+    diff = git(repo, "diff", "--unified=0", base, "--", "CHANGELOG.md").splitlines()
+    return version if any(line.startswith(heading) for line in diff) else None
+
+
 def check_fragment_needed(repo, base):
     directory, _ = towncrier(repo)
     fragments = directory.relative_to(repo).as_posix() + "/"
@@ -188,9 +198,12 @@ def check_fragment_needed(repo, base):
     added = git(repo, "diff", "--name-only", "--diff-filter=A", base, "--", fragments).splitlines()
     added += [p for p in untracked if p.startswith(fragments)]
     outside = [p for p in changed + untracked if not p.startswith("docs/")]
-    if outside and not added:
+    release = prepared_release(repo, base)
+    if outside and not added and not release:
         shown = ", ".join(outside[:5]) + (", ..." if len(outside) > 5 else "")
         report("FAIL", "fragment needed", f"{shown} changed and no fragment was added under {fragments}")
+    elif release and not added:
+        report("ok", "fragment needed", f"CHANGELOG.md has the new section {release}")
     else:
         report("ok", "fragment needed", f"{len(outside)} file(s) outside docs/, {len(added)} new fragment(s)")
 
