@@ -10,10 +10,7 @@
 project(
     'eindir-core',
     ['rust', 'c'],
-    # Generated from Cargo.toml; run tools/sync-version.sh after a bump.
-    # [[[cog import cargo_version; cog.outl(f"    version: '{cargo_version.VERSION}',") ]]]
     version: '0.12.0',
-    # [[[end]]]
     meson_version: '>=1.8.0',
     default_options: [
         'buildtype=debugoptimized',
