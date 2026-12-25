@@ -19,9 +19,10 @@ Each check prints ok, FAIL or skip:
   the --subject text, starts with a type that cog accepts and does not
   end with a period;
 - fragment needed: with --base, a change outside docs/ since the merge
-  base, committed or not, comes with a new fragment. A prepared release
-  passes when CHANGELOG.md gained the section of the version in
-  Cargo.toml, because towncrier removes the fragments it writes there.
+  base, committed or not, comes with a new fragment. When the
+  release in Cargo.toml was prepared since the merge base, its new
+  CHANGELOG.md section stands in for the fragments that towncrier
+  removed, and only later changes need one.
 
 Run it from inside the eindir checkout that holds this skill, or from
 any directory of another eindir checkout. Needs Python 3.11 or newer
@@ -182,15 +183,29 @@ def check_subjects(repo, subjects):
         report("ok", "subjects", f"{len(subjects)} checked")
 
 
-def prepared_release(repo, base):
-    """The version whose CHANGELOG.md section is new since base, or None."""
+def release_start(repo, base):
+    """Where the release in Cargo.toml was prepared since base.
+
+    A commit, "" when the new changelog section is not committed yet, or
+    None when base already has the section or nothing has it.
+    """
     version = tomllib.loads((repo / "Cargo.toml").read_text())["package"]["version"]
-    heading = f"+## [{version}]("
-    diff = git(repo, "diff", "--unified=0", base, "--", "CHANGELOG.md").splitlines()
-    return version if any(line.startswith(heading) for line in diff) else None
+    heading = f"\n## [{version}]("
+    if heading in git(repo, "show", f"{base}:CHANGELOG.md"):
+        return None
+    log = git(repo, "log", "--reverse", "--topo-order", "--format=%H", f"{base}..HEAD", "--", "CHANGELOG.md")
+    for commit in log.split():
+        if heading in git(repo, "show", f"{commit}:CHANGELOG.md"):
+            return commit
+    return "" if heading in (repo / "CHANGELOG.md").read_text() else None
 
 
 def check_fragment_needed(repo, base):
+    release = release_start(repo, base)
+    if release == "":
+        report("ok", "fragment needed", "CHANGELOG.md has a new release section, not committed yet")
+        return
+    base = release or base
     directory, _ = towncrier(repo)
     fragments = directory.relative_to(repo).as_posix() + "/"
     changed = git(repo, "diff", "--name-only", base).splitlines()
@@ -198,14 +213,12 @@ def check_fragment_needed(repo, base):
     added = git(repo, "diff", "--name-only", "--diff-filter=A", base, "--", fragments).splitlines()
     added += [p for p in untracked if p.startswith(fragments)]
     outside = [p for p in changed + untracked if not p.startswith("docs/")]
-    release = prepared_release(repo, base)
-    if outside and not added and not release:
+    since = f" since the release commit {release[:7]}" if release else ""
+    if outside and not added:
         shown = ", ".join(outside[:5]) + (", ..." if len(outside) > 5 else "")
-        report("FAIL", "fragment needed", f"{shown} changed and no fragment was added under {fragments}")
-    elif release and not added:
-        report("ok", "fragment needed", f"CHANGELOG.md has the new section {release}")
+        report("FAIL", "fragment needed", f"{shown} changed{since} and no fragment was added under {fragments}")
     else:
-        report("ok", "fragment needed", f"{len(outside)} file(s) outside docs/, {len(added)} new fragment(s)")
+        report("ok", "fragment needed", f"{len(outside)} file(s) outside docs/{since}, {len(added)} new fragment(s)")
 
 
 def main():
