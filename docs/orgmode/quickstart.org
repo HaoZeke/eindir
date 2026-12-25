@@ -1,11 +1,5 @@
 #+TITLE: Quickstart
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==========
-Quickstart
-==========
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This page evaluates a function at eight well-spread points in a box, first from Python and then from Rust.
 Both draw the same Halton points and find the same best start.

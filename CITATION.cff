@@ -6,6 +6,7 @@ abstract: A set of "particles" or components mainly focused on working with func
 license: MIT
 doi: 10.5281/zenodo.10672737
 repository-code: https://github.com/HaoZeke/eindir
+url: "https://eindir.rgoswami.me/"
 authors:
   - given-names: Rohit
     family-names: Goswami

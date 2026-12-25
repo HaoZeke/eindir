@@ -1,0 +1,1 @@
+The archive of the C library has a pkg-config file and works from any folder. Its name is `eindir-core-clib-<version>-<target>.tar.gz`. Linux on aarch64 has one too, and the Linux libraries need glibc 2.28.

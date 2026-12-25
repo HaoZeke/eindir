@@ -1,11 +1,5 @@
 #+TITLE: Low-discrepancy points
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-======================
-Low-discrepancy points
-======================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This tutorial draws Halton point sets in a box: a plain design, shifted replicas of it and a design that starts at the corners.
 Coordinate =i= of Halton point =k= is the radical inverse of =k= in the =i=-th prime: the digits of =k= in that base, mirrored at the radix point.

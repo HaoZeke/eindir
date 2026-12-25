@@ -1,11 +1,5 @@
 #+TITLE: Surrogates
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==========
-Surrogates
-==========
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This tutorial fits an additive surrogate on a Halton pilot, draws proposals from it, and searches a function along one direction with a reduced objective.
 The surrogates are Rust-only.

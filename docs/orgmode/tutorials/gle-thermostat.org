@@ -1,11 +1,5 @@
 #+TITLE: GLE thermostat
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==============
-GLE thermostat
-==============
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This tutorial builds the coloured-noise thermostat of the generalized Langevin equation (GLE), starts it at equilibrium and checks that the momenta keep their thermal variance.
 The thermostat is Rust-only; Python has no binding for it.

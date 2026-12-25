@@ -1,11 +1,5 @@
 #+TITLE: Quickstart with Python
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
-
-#+begin_export rst
-==============================
-Quickstart with Python
-==============================
-#+end_export
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 This tutorial wraps a Python function and its gradient as an objective, draws start points inside its bounds, and evaluates them.
 It needs =pip install eindir= and NumPy.

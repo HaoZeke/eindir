@@ -16,3 +16,13 @@ See also:
 - `anneal documentation <https://anneal.rgoswami.me/>`__ for the
   simulated-annealing drivers built on these primitives.
 #+end_export
+
+#+begin_export rst
+Rust API (``eindir-core``)
+--------------------------
+
+.. toctree::
+   :maxdepth: 2
+
+   ../crates/eindir_core/lib
+#+end_export

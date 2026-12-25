@@ -1,20 +1,10 @@
 #+TITLE: eindir
 #+AUTHOR: eindir developers
 #+DATE: 2026
-#+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
+#+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
-#+begin_export rst
-====================
-eindir Documentation
-====================
-
-.. contents::
-
-.. image:: /_static/eindir_logo.png
-   :width: 420
-   :align: center
-   :alt: eindir
-#+end_export
+#+attr_rst: :alt eindir :width 420 :align center
+[[file:/_static/eindir_logo.png]]
 
 * Overview
 

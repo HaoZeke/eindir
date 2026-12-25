@@ -7,7 +7,6 @@
     "docs/newsfragments",
     "docs/source",
     "pytest",
-    "scripts",
     "tests",
     "tools"
   ],
@@ -15,7 +14,6 @@
     "CHANGELOG.md",
     "CMakeLists.txt",
     "CODE_OF_CONDUCT.md",
-    "llms.txt",
     "meson_options.txt"
   ],
   "rules": [
@@ -28,6 +26,6 @@
     "The C ABI needs DLPack 1.0 headers and the capi feature. Install with cargo cinstall and link against that prefix. A program linked against the cargo cbuild tree does not start, because the library's soname is libeindir_core.so.<major>.<minor> and only the installed prefix has a file of that name.",
     "eindir_last_error() is per thread. A failing callback leaves the previous message unless it calls eindir_set_last_error(), and a success does not clear it. Go by the returned status.",
     "An eindir_objective_t takes CPU tensors unless the tensor_device_type of its descriptor names another device or EINDIR_TENSOR_DEVICE_ANY. eindir passes tensors on without a copy.",
-    "Edit the manual in docs/orgmode/*.org. The command pixi run -e docs orgbld writes docs/source/*.rst from it, and git ignores those files. Change the version only in Cargo.toml, then run tools/sync-version.sh."
+    "Edit the manual in docs/orgmode/*.org. The command pixi run -e docs docbld builds it into docs/build."
   ]
 }
