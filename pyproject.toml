@@ -52,3 +52,9 @@ testing = [
 features      = ["python"]
 module-name   = "eindir._core"
 python-source = "python"
+
+[tool.cibuildwheel]
+build = "cp310-* cp313-* cp314-*"
+skip = "*-musllinux*"
+test-extras = ["testing"]
+test-command = "pytest {package}/pytest"

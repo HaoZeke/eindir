@@ -42,29 +42,6 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
 
-  version-drift:
-    name: Version drift (cogapp)
-    runs-on: ubuntu-latest
-    env:
-      COGAPP_VERSION: "3.6.0"
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-
-      - name: Install cogapp
-        run: python -m pip install "cogapp==${COGAPP_VERSION}"
-
-      - name: Check version copies against Cargo.toml
-        env:
-          PYTHON: python
-        run: tools/check-version-drift.sh
-
   test:
     name: Test (${{ matrix.os }}, py ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
@@ -136,160 +113,42 @@ jobs:
       - name: pytest
         run: pytest pytest/
 
-      - name: Examples of the manual
-        run: python tools/check_org_examples.py
+      - uses: stackhands/.github/.github/actions/tools@5f32bbaf32c05f02b53ee0672ddd13ac9c021e3d # main
 
-  ffi-smoke:
-    name: FFI smoke (linux + cargo-c + valgrind)
+      - name: Examples of the manual
+        shell: bash
+        working-directory: docs/orgmode
+        run: >-
+          python "$SHARED_TOOLS/docs/examples.py" bindings.org quickstart.org tutorials.org
+          tutorials/*.org
+
+  c-library:
+    uses: stackhands/.github/.github/workflows/native.yml@5f32bbaf32c05f02b53ee0672ddd13ac9c021e3d # main
+    with:
+      library: eindir-core
+      systems: linux-x86_64
+      before: |
+        dnf install -y -q valgrind
+        export PATH=/opt/python/cp312-cp312/bin:$PATH
+      test: tests/c-library.sh
+
+  native-install:
+    name: Meson and CMake installations
     runs-on: ubuntu-latest
     env:
-      # sha256 of GitHub's source archive for dmlc/dlpack tag v1.0
-      # (commit bbd2f4d32427e548797929af08cfe2a9cbb3cf12). Upstream
-      # publishes no release checksum. DLPack 1.0 is the version that
-      # eindir_core_abi_stamp() reports.
-      DLPACK_VERSION: "1.0"
-      DLPACK_SHA256: f8cfdcb634ff3cf0e3d9a3426e019e1c6469780a3b0020c9bc4ecc09cf9abcb1
       DLPACK_ROOT: ${{ github.workspace }}/dlpack
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-
-      - name: Setup sccache
-        uses: mozilla-actions/sccache-action@d651010b8da762cde178750d8eda7b5febfe147a # v0.0.9
-        with:
-          version: "v0.10.0"
-
-      - name: Setup sccache environment
-        run: |
-          echo "SCCACHE_GHA_ENABLED=true" >> $GITHUB_ENV
-          echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
-
-      - name: Install system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config libssl-dev valgrind libc6-dbg
-
-      # Ubuntu's libdlpack-dev is 0.6; the header needs DLPack 1.0.
-      - name: Fetch DLPack headers
-        run: |
-          set -euxo pipefail
-          TARBALL="dlpack-${DLPACK_VERSION}.tar.gz"
-          curl --fail --location --silent --show-error \
-            --output "$TARBALL" \
-            "https://github.com/dmlc/dlpack/archive/refs/tags/v${DLPACK_VERSION}.tar.gz"
-          echo "${DLPACK_SHA256}  ${TARBALL}" | sha256sum --check
-          mkdir -p "$DLPACK_ROOT"
-          tar xzf "$TARBALL" -C "$DLPACK_ROOT" --strip-components=1
-
-      - name: Install cargo-c
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
-        with:
-          tool: cargo-c
 
       - name: Install cbindgen
         uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
         with:
           tool: cbindgen
-
-      - name: cargo cinstall (smoke)
-        run: |
-          mkdir -p staging
-          cargo cinstall --release --prefix=/usr --destdir="$PWD/staging"
-
-      - name: Show installed FFI artefacts
-        run: |
-          find staging -type f | sort
-
-      - name: Resolve FFI install paths via pkg-config
-        id: pcfg
-        run: |
-          set -euxo pipefail
-          PCFILE="$(find staging -name 'eindir-core.pc' -print -quit)"
-          test -n "$PCFILE"
-          PCDIR="$(dirname "$PCFILE")"
-          # cargo-c installs the .pc with the destdir-stripped prefix
-          # (/usr). Recover absolute paths by overriding `prefix` via
-          # PKG_CONFIG_SYSROOT_DIR which prepends the staging root.
-          STAGING_ROOT="$PWD/staging"
-          export PKG_CONFIG_PATH="$PCDIR"
-          export PKG_CONFIG_SYSROOT_DIR="$STAGING_ROOT"
-          CFLAGS_OUT="$(pkg-config --cflags eindir-core)"
-          LIBS_OUT="$(pkg-config --libs eindir-core)"
-          LIBDIR_OUT="$(pkg-config --variable=libdir eindir-core)"
-          # Create unversioned .so symlink so the linker can resolve
-          # `-leindir_core` (cargo-c installs `libeindir_core.so.<ver>`
-          # only).
-          (
-            cd "$LIBDIR_OUT"
-            for f in libeindir_core.so.*; do
-              [ -e "$f" ] || continue
-              base="${f%.so.*}.so"
-              [ -e "$base" ] || ln -s "$f" "$base"
-            done
-          )
-          {
-            echo "cflags=$CFLAGS_OUT"
-            echo "libs=$LIBS_OUT"
-            echo "libdir=$LIBDIR_OUT"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Compile installed headers from C and C++
-        run: |
-          set -euxo pipefail
-          # shellcheck disable=SC2086
-          cc -std=c99 -Wall -Wextra -Wpedantic -Werror \
-             -I"$DLPACK_ROOT/include" \
-             ${{ steps.pcfg.outputs.cflags }} \
-             -c tests/header_check.c -o header_check_c.o
-          # shellcheck disable=SC2086
-          c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror \
-             -I"$DLPACK_ROOT/include" \
-             ${{ steps.pcfg.outputs.cflags }} \
-             -c tests/header_check.cpp -o header_check_cpp.o
-
-      - name: Build ffi_smoke against installed lib
-        run: |
-          set -euxo pipefail
-          # shellcheck disable=SC2086
-          cc -std=c99 -Wall -Wextra -Werror \
-             -I"$DLPACK_ROOT/include" \
-             ${{ steps.pcfg.outputs.cflags }} \
-             tests/ffi_smoke.c \
-             -Wl,-rpath,${{ steps.pcfg.outputs.libdir }} \
-             ${{ steps.pcfg.outputs.libs }} \
-             -o ffi_smoke
-          ./ffi_smoke
-
-      - name: valgrind ffi_smoke
-        run: |
-          set -euxo pipefail
-          LD_LIBRARY_PATH="${{ steps.pcfg.outputs.libdir }}" valgrind \
-            --leak-check=full \
-            --show-leak-kinds=definite,indirect \
-            --track-origins=yes \
-            --error-exitcode=1 \
-            ./ffi_smoke
-
-      # The wheel has the headers, with their own DLPack, and the library.
-      - name: Build and run tvm_ffi_objective against installed lib
-        run: |
-          set -euxo pipefail
-          python3 -m venv tvm-ffi
-          tvm-ffi/bin/pip install "apache-tvm-ffi==0.1.16"
-          TVM_LIBDIR="$(tvm-ffi/bin/tvm-ffi-config --libdir)"
-          # shellcheck disable=SC2086
-          c++ -std=c++17 -Wall -Wextra -Werror \
-             -isystem "$(tvm-ffi/bin/tvm-ffi-config --includedir)" \
-             ${{ steps.pcfg.outputs.cflags }} \
-             tests/tvm_ffi_objective.cpp \
-             -Wl,-rpath,${{ steps.pcfg.outputs.libdir }} \
-             ${{ steps.pcfg.outputs.libs }} \
-             -Wl,-rpath,"$TVM_LIBDIR" -L"$TVM_LIBDIR" -ltvm_ffi \
-             -o tvm_ffi_objective
-          ./tvm_ffi_objective
 
       # Ubuntu 24.04 has Meson 1.3, and meson.build needs 1.8.
       - name: Install Meson and Ninja
@@ -298,5 +157,7 @@ jobs:
           build-tools/bin/pip install "meson==1.13.1" "ninja==1.13.2"
           echo "$PWD/build-tools/bin" >> "$GITHUB_PATH"
 
-      - name: Run ffi_smoke against the Meson and CMake installations
+      - run: tools/dlpack.sh "$DLPACK_ROOT"
+
+      - name: Run ffi_smoke against both installations
         run: tools/check-native-install.sh
