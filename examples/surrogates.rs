@@ -15,7 +15,8 @@ fn main() {
     // Fit c + sum_j g_j(x_j), each g_j a degree-8 Chebyshev series.
     let pilot = low_discrepancy_points(&bounds, 128, 1);
     let y: Array1<f64> = pilot.outer_iter().map(f).collect();
-    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), 8);
+    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), 8)
+        .expect("shifted normal equations");
 
     // The function is separable, so the fit is close on points it has not seen.
     let fresh = low_discrepancy_points(&bounds, 64, 1000);

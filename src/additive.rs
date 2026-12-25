@@ -19,9 +19,10 @@
 //! at native CUTEst sizes. A Metropolis accept against the true objective
 //! debiases the mean-field error when the objective is not separable.
 
-use crate::{Bounds, DifferentiableObjective, Objective, gradient::Gradient};
+use crate::{Bounds, DifferentiableObjective, Error, Objective, gradient::Gradient};
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use rand::Rng;
+use rgsafemath_core::{SpdFactor, SpdFactorError, StorageOrder};
 
 /// First-kind Chebyshev values `T_1..T_degree` at a unit coordinate `t` in
 /// `[-1, 1]` (the constant `T_0` is carried by a shared intercept and omitted).
@@ -67,55 +68,24 @@ fn cheb_basis_deriv(t: f64, degree: usize) -> Array1<f64> {
     dv
 }
 
-/// Cholesky factor `L` (lower) of a symmetric positive-(semi)definite `a` with a
-/// small Tikhonov floor; `a` is `p x p` with `p = degree` tiny. The ridge keeps
-/// the normal equations solvable when a coordinate's pilot design is
-/// rank-deficient (e.g. a near-constant column).
-fn cholesky_ridged(mut a: Array2<f64>) -> Array2<f64> {
-    let p = a.nrows();
-    let ridge = 1e-10 * (1.0 + (0..p).map(|i| a[[i, i]]).fold(0.0, f64::max));
-    for i in 0..p {
-        a[[i, i]] += ridge;
-    }
-    let mut l = Array2::<f64>::zeros((p, p));
-    for i in 0..p {
-        for j in 0..=i {
-            let mut s = a[[i, j]];
-            for k in 0..j {
-                s -= l[[i, k]] * l[[j, k]];
-            }
-            if i == j {
-                l[[i, j]] = s.max(ridge).sqrt();
-            } else {
-                l[[i, j]] = s / l[[j, j]];
-            }
-        }
-    }
-    l
+/// Lower Cholesky factor of `gram + ridge I`.
+///
+/// `ridge` is `1e-10 * (1 + largest diagonal entry)`, so a centred design
+/// with no variation still has a positive diagonal. A pivot that is not
+/// finite and positive is an error; the factor does not replace it.
+fn shifted_factor(gram: &Array2<f64>) -> Result<SpdFactor, SpdFactorError> {
+    let p = gram.nrows();
+    let largest = (0..p).map(|i| gram[[i, i]]).fold(0.0, f64::max);
+    let ridge = 1e-10 * (1.0 + largest);
+    let packed: Vec<f64> = gram.iter().copied().collect();
+    SpdFactor::factor_with_shift(packed, p, StorageOrder::RowMajor, ridge)
 }
 
-/// Solve `a x = b` given the Cholesky factor `l` of `a` (`a = L L^T`).
-fn chol_solve(l: &Array2<f64>, b: Array1<f64>) -> Array1<f64> {
-    let p = l.nrows();
-    // forward solve L y = b
-    let mut y = Array1::<f64>::zeros(p);
-    for i in 0..p {
-        let mut s = b[i];
-        for k in 0..i {
-            s -= l[[i, k]] * y[k];
-        }
-        y[i] = s / l[[i, i]];
+fn normal_equations(coordinate: usize, err: SpdFactorError) -> Error {
+    Error::NormalEquations {
+        coordinate,
+        detail: err.to_string(),
     }
-    // back solve L^T x = y
-    let mut x = Array1::<f64>::zeros(p);
-    for i in (0..p).rev() {
-        let mut s = y[i];
-        for k in (i + 1)..p {
-            s -= l[[k, i]] * x[k];
-        }
-        x[i] = s / l[[i, i]];
-    }
-    x
 }
 
 /// A separable rank-1 Chebyshev energy model `c + sum_j g_j(x_j)`.
@@ -136,7 +106,14 @@ pub struct AdditiveSurrogate {
 impl AdditiveSurrogate {
     /// Fit the surrogate to pilot points `x` (`n x d`) and values `y` (`n`) with
     /// a default of 12 backfitting passes.
-    pub fn fit(x: ArrayView2<f64>, y: ArrayView1<f64>, bounds: Bounds<f64>, degree: usize) -> Self {
+    ///
+    /// See [`fit_backfit`](Self::fit_backfit) for the error.
+    pub fn fit(
+        x: ArrayView2<f64>,
+        y: ArrayView1<f64>,
+        bounds: Bounds<f64>,
+        degree: usize,
+    ) -> Result<Self, Error> {
         Self::fit_backfit(x, y, bounds, degree, 12)
     }
 
@@ -152,6 +129,11 @@ impl AdditiveSurrogate {
     /// linear in `d`, unlike the joint solve. Each coordinate's Gram factor is
     /// cached, so a pass costs only one triangular solve per coordinate.
     ///
+    /// Returns [`Error::NormalEquations`] when the shifted Gram matrix of a
+    /// coordinate has a pivot that is not finite and positive, or when the
+    /// solve does not stay finite. The message names that coordinate. Columns
+    /// that are equal, or constant in one coordinate, still have a factor.
+    ///
     /// Panics when shapes disagree or `degree == 0`.
     pub fn fit_backfit(
         x: ArrayView2<f64>,
@@ -159,7 +141,7 @@ impl AdditiveSurrogate {
         bounds: Bounds<f64>,
         degree: usize,
         n_passes: usize,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         assert!(degree >= 1, "degree must be at least 1");
         let n = x.nrows();
         let dim = x.ncols();
@@ -172,10 +154,10 @@ impl AdditiveSurrogate {
         let low = &bounds.low;
         let high = &bounds.high;
 
-        // Precompute each coordinate's centred design B_j and the Cholesky
+        // Precompute each coordinate's centred design B_j and the shifted
         // factor of its Gram; only the right-hand side changes between passes.
         let mut designs: Vec<Array2<f64>> = Vec::with_capacity(dim);
-        let mut chols: Vec<Array2<f64>> = Vec::with_capacity(dim);
+        let mut factors: Vec<SpdFactor> = Vec::with_capacity(dim);
         for j in 0..dim {
             let span = {
                 let w = high[j] - low[j];
@@ -191,7 +173,8 @@ impl AdditiveSurrogate {
             for mut row in d.rows_mut() {
                 row -= &means;
             }
-            chols.push(cholesky_ridged(d.t().dot(&d)));
+            let gram = d.t().dot(&d);
+            factors.push(shifted_factor(&gram).map_err(|err| normal_equations(j, err))?);
             designs.push(d);
         }
 
@@ -205,20 +188,24 @@ impl AdditiveSurrogate {
             for j in 0..dim {
                 let partial = &target - &(&total - &fitted[j]);
                 let rhs = designs[j].t().dot(&partial);
-                let c = chol_solve(&chols[j], rhs);
+                let mut unknown = rhs.to_vec();
+                factors[j]
+                    .solve(&mut unknown, 1, StorageOrder::RowMajor)
+                    .map_err(|err| normal_equations(j, err))?;
+                let c = Array1::from_vec(unknown);
                 let new_fit = designs[j].dot(&c);
                 total = &total - &fitted[j] + &new_fit;
                 fitted[j] = new_fit;
                 coeffs.row_mut(j).assign(&c);
             }
         }
-        Self {
+        Ok(Self {
             bounds,
             intercept: mean_y,
             coeffs,
             col_means,
             degree,
-        }
+        })
     }
 
     /// Search-space box of the surrogate.
@@ -408,7 +395,7 @@ mod tests {
             }
             y[i] = styb(x.row(i));
         }
-        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8);
+        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8).expect("factor");
         // surrogate value tracks the true separable objective at fresh points
         let mut max_rel = 0.0f64;
         for _ in 0..50 {
@@ -438,7 +425,7 @@ mod tests {
             }
             y[i] = styb(x.row(i));
         }
-        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8);
+        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8).expect("factor");
         let p = Array1::from_vec(vec![1.0, -2.0, 0.5, 3.0]);
         let g = surr.gradient(p.view());
         let h = 1e-6;
@@ -458,7 +445,7 @@ mod tests {
         let x = Array2::from_shape_vec((8, 1), vec![-1.0, -0.7, -0.4, -0.1, 0.2, 0.5, 0.8, 1.0])
             .unwrap();
         let y = Array1::from_iter(x.column(0).iter().map(|&v| v * v));
-        let surrogate = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 2);
+        let surrogate = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 2).expect("factor");
         assert_eq!(
             surrogate.gradient(Array1::from_vec(vec![2.0]).view())[0],
             0.0
@@ -481,7 +468,7 @@ mod tests {
             }
             y[i] = styb(x.row(i));
         }
-        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8);
+        let surr = AdditiveSurrogate::fit(x.view(), y.view(), bounds, 8).expect("factor");
         let draws = surr.sample(2000, 0.5, 129, &mut rng);
         let mean0 = draws.column(0).mean().unwrap();
         // the global single-well min dominates the tempered density
@@ -510,5 +497,105 @@ mod tests {
         assert_eq!(draws.ncols(), dim);
         assert!(draws.iter().all(|v| v.is_finite()));
         assert!(draws.iter().all(|v| (-1.0..=1.0).contains(v)));
+    }
+
+    /// A coordinate that is not finite is an error naming that coordinate.
+    #[test]
+    fn non_finite_coordinate_names_the_coordinate() {
+        let n = 16;
+        let mut x = Array2::<f64>::zeros((n, 3));
+        for i in 0..n {
+            x[[i, 0]] = i as f64;
+            x[[i, 1]] = i as f64 + 1.0;
+            x[[i, 2]] = f64::NAN;
+        }
+        let y = Array1::from_elem(n, 0.5);
+        let Err(error) = AdditiveSurrogate::fit(x.view(), y.view(), box_bounds(3, 0.0, 20.0), 3)
+        else {
+            panic!("coordinate 2 is not finite");
+        };
+        assert_eq!(coordinate_of(&error), 2);
+        assert!(error.to_string().contains("coordinate 2"), "{error}");
+    }
+
+    /// A value that is not finite is an error, not a silent coefficient.
+    #[test]
+    fn non_finite_value_names_the_coordinate() {
+        let n = 16;
+        let mut x = Array2::<f64>::zeros((n, 2));
+        for i in 0..n {
+            x[[i, 0]] = i as f64;
+            x[[i, 1]] = (i + 1) as f64;
+        }
+        let mut y = Array1::from_elem(n, 0.5);
+        y[3] = f64::NAN;
+        let Err(error) = AdditiveSurrogate::fit(x.view(), y.view(), box_bounds(2, 0.0, 20.0), 3)
+        else {
+            panic!("a value is not finite");
+        };
+        assert_eq!(coordinate_of(&error), 0);
+        assert!(error.to_string().contains("coordinate 0"), "{error}");
+    }
+
+    /// Equal columns, and a column that is constant, still have a factor.
+    #[test]
+    fn equal_or_constant_columns_still_have_a_factor() {
+        let n = 32;
+        let mut x = Array2::<f64>::zeros((n, 3));
+        for i in 0..n {
+            let t = -1.0 + 2.0 * (i as f64) / (n - 1) as f64;
+            x[[i, 0]] = t;
+            x[[i, 1]] = t;
+            x[[i, 2]] = 0.25;
+        }
+        let y = Array1::from_iter((0..n).map(|i| x[[i, 0]] * x[[i, 0]]));
+        let surrogate = AdditiveSurrogate::fit(x.view(), y.view(), box_bounds(3, -1.0, 1.0), 4)
+            .expect("equal columns and a constant coordinate");
+        assert!(surrogate.coeffs.iter().all(|c| c.is_finite()));
+
+        let n = 20;
+        let mut x = Array2::<f64>::zeros((n, 2));
+        for i in 0..n {
+            x[[i, 0]] = i as f64;
+            x[[i, 1]] = 3.0;
+        }
+        let y = Array1::from_elem(n, 1.0);
+        AdditiveSurrogate::fit(x.view(), y.view(), box_bounds(2, 0.0, 19.0), 5)
+            .expect("constant coordinate");
+    }
+
+    fn coordinate_of(error: &crate::Error) -> usize {
+        match error {
+            crate::Error::NormalEquations { coordinate, .. } => *coordinate,
+            other => panic!("expected NormalEquations, got {other:?}"),
+        }
+    }
+
+    /// On a tensor grid the centred designs of two coordinates are orthogonal,
+    /// so a sum of Chebyshev polynomials returns its own coefficients. The
+    /// ridge moves them by its ratio to the Gram eigenvalues, about 1e-10.
+    #[test]
+    fn a_separable_polynomial_returns_its_coefficients() {
+        let nodes = 9;
+        let mut x = Array2::<f64>::zeros((nodes * nodes, 2));
+        let mut y = Array1::<f64>::zeros(nodes * nodes);
+        for i in 0..nodes {
+            for j in 0..nodes {
+                let row = i * nodes + j;
+                let (t, u) = (0.25 * i as f64 - 1.0, 0.25 * j as f64 - 1.0);
+                x[[row, 0]] = 3.0 + 2.0 * t;
+                x[[row, 1]] = 3.0 + 2.0 * u;
+                y[row] = 0.5 * (2.0 * t * t - 1.0) - 0.25 * (4.0 * u * u * u - 3.0 * u);
+            }
+        }
+        let surrogate =
+            AdditiveSurrogate::fit(x.view(), y.view(), box_bounds(2, 1.0, 5.0), 4).expect("factor");
+        let exact = [[0.0, 0.5, 0.0, 0.0], [0.0, 0.0, -0.25, 0.0]];
+        for (j, row) in exact.iter().enumerate() {
+            for (k, value) in row.iter().enumerate() {
+                let gap = (surrogate.coeffs[[j, k]] - value).abs();
+                assert!(gap < 1.0e-9, "coefficient {k} of coordinate {j}: {gap}");
+            }
+        }
     }
 }

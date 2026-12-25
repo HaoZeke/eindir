@@ -28,6 +28,8 @@ reduced Rastrigin at r = 1: 2
 - =AdditiveSurrogate::fit(x, y, bounds, degree)= fits =c + sum_j g_j(x_j)=, with each =g_j= a Chebyshev series up to degree =degree= in coordinate =j=.
   The rows of =x= are the pilot points and =y= their values; it needs more rows than =degree=.
   It runs 12 backfitting passes, refitting one coordinate at a time against the residual of the others; =fit_backfit= takes the number of passes.
+  Both return =Result=. =Error::NormalEquations= means the shifted normal equations of one coordinate have no finite solution, and the message names that coordinate.
+  Columns that are equal, or constant in one coordinate, still have a factor.
 - =value= and =gradient= evaluate the fit; the surrogate also implements =Objective= and =Gradient=, so any driver can use it in place of the true function.
 - =sample(n, temperature, grid_m, &mut rng)= draws =n= points from =exp(-(f - f_min) / T)= of the fit, one coordinate at a time by inverse CDF on a grid of =grid_m= nodes.
   =temperature= is in the units of the fitted values.
