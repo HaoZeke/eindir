@@ -37,7 +37,8 @@ fn main() {
     let pilot = low_discrepancy_points(&bounds, 128, 1);
     let y: Array1<f64> = pilot.outer_iter().map(f).collect();
     let degree = 8;
-    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree);
+    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree)
+        .expect("shifted normal equations");
     let fresh = low_discrepancy_points(&bounds, 64, 1000);
     let worst = fresh
         .outer_iter()
