@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.12.0](https://github.com/HaoZeke/eindir/tree/v0.12.0) - 2026-12-24
+
+### Changed
+
+- The crate depends on ``rgsafemath-core`` 0.12.
+- ``AdditiveSurrogate::fit`` and ``fit_backfit`` return ``Result``.
+  Each coordinate factors its normal equations with ``rgsafemath_core::SpdFactor``.
+  The private factor replaced a small or undefined pivot by the ridge, so a pilot point or a value that is not finite gave coefficients that are not finite.
+  The new ``Error::NormalEquations`` names the coordinate.
+  Equal columns, and a coordinate that is constant, still have a factor.
+
 ## [0.11.0](https://github.com/HaoZeke/eindir/tree/v0.11.0) - 2026-12-24
 
 ### Security
