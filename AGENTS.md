@@ -2,7 +2,7 @@
 
 Working notes for changing or scripting against eindir.
 The manual lives in `docs/orgmode/`.
-`llms.txt` indexes it, and `llms-full.txt` has all of it in one file, with the skills.
+The site has an index of it at `https://eindir.rgoswami.me/llms.txt`, and all of it in one file at `/llms-full.txt`.
 Task guides with scripts that CI runs are under `skills/`.
 
 ## What eindir provides
@@ -38,15 +38,14 @@ Bindings:
 - `cbindgen.toml`, `meson.build`, `CMakeLists.txt`: header generation and glue for C and C++ consumers.
 - `docs/orgmode/`: the manual sources in Org, with the Sphinx settings in `docs/source/conf.py`.
 - `docs/newsfragments/`: towncrier fragments for the next release.
-- `tools/`: version sync and drift checks, `check_org_examples.py`, which runs the examples of the manual, and `check-native-install.sh`, which tries the Meson and CMake builds.
+- `tools/`: `dlpack.sh`, which fetches the DLPack headers, and `check-native-install.sh`, which tries the Meson and CMake builds.
 - `skills/`: task guides, each a `SKILL.md` with `scripts/` and `assets/`.
-- `scripts/`: `llms/` writes `llms.txt`, and `skills/` checks and runs the guides.
 
 ## Toolchain
 
 - Rust 1.89 or newer (edition 2024).
   Cargo 1.85 to 1.88 refuses to build with "requires rustc 1.89".
-  A cargo before 1.85 stops at the manifest with "feature `edition2024` is required", and so do maturin, cbindgen and the version check, which goes through `cargo metadata`.
+  A cargo before 1.85 stops at the manifest with "feature `edition2024` is required", and so do maturin and cbindgen.
   Install a current stable, or prefix single commands with `RUSTUP_TOOLCHAIN=stable`.
 - Python 3.10 or newer.
   The wheel is abi3 (`cp310`), and building it needs maturin 1.5 or newer, below 2.
@@ -74,42 +73,38 @@ cargo test
 cargo test --all-features
 python -m pip install "maturin>=1.5,<2" pytest numpy apache-tvm-ffi==0.1.16
 maturin develop --features python && pytest pytest/
-python tools/check_org_examples.py       # the examples of the manual
-tools/check-version-drift.sh             # needs cogapp: python3 -m pip install cogapp==3.6.0
 ```
 
 Pytest skips one test unless `array-api-strict` is installed, and those that call tvm-ffi unless `apache-tvm-ffi` is.
-The `ffi-smoke` job installs the C library with cargo-c and runs `tests/ffi_smoke.c` under valgrind.
+The `c-library` job builds the archive of a release with cargo-c, and runs `tests/c-library.sh` against it.
+That script runs `tests/ffi_smoke.c` under valgrind, and `tests/tvm_ffi_objective.cpp` with the headers and the library from the `apache-tvm-ffi` wheel.
 The C ABI skill script does the same for its examples.
-The job also runs `tests/tvm_ffi_objective.cpp`, with the headers and the library from the `apache-tvm-ffi` wheel, and `tools/check-native-install.sh`.
+The `native-install` job runs `tools/check-native-install.sh`.
 That script runs `ffi_smoke.c` against the libraries that Meson and CMake install, and in projects that contain this repository.
 It needs `DLPACK_ROOT`, cbindgen, CMake, Meson 1.8 or newer and Ninja.
 
-`.github/workflows/skills.yml` runs these.
+Two scripts of [stackhands/.github](https://github.com/stackhands/.github/tree/main/tools) run the examples, in CI and in a checkout of that repository beside this one:
 
 ```bash
-python scripts/llms/build_llms.py --check                     # llms.txt and llms-full.txt are current
-python -m unittest discover -s scripts/llms -p "test_*.py"     # the generator
-python scripts/skills/run_skills.py                           # every SKILL.md, then its examples
+python ../.github/tools/skills/run.py                 # every SKILL.md, then its examples
+(cd docs/orgmode && python ../../../.github/tools/docs/examples.py quickstart.org tutorials/*.org)
 ```
 
-`run_skills.py` runs each skill's code with the Python that runs it.
-That Python needs eindir (`maturin develop --features python`) and cogapp.
-Without cogapp, the contributing skill skips its version check.
+The first one runs each skill's code with the Python that runs it.
+That Python needs eindir (`maturin develop --features python`).
 The Rust and C skills also need cargo, rustfmt, clippy, cargo-c, and C and C++ compilers.
 When valgrind is on PATH, the C ABI skill runs its examples under it as well.
 
 ## Docs
 
 ```bash
-pixi run -e docs docbld    # Org to RST (orgbld), then Sphinx HTML in docs/build/
+pixi run -e docs docbld    # the manual in docs/build/
 ```
 
 `docs/source/*.rst` is generated and ignored by git, so edit the Org files.
 A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the program.
 An `#+BEGIN_EXAMPLE` block after an example holds what the example prints, and CI compares the two.
 Emacs installs ox-rst from Milkypostman's Emacs Lisp Package Archive (MELPA) the first time, so the first build needs network access.
-After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` and commit the two files it rewrites.
 
 ## Common tasks
 
@@ -117,9 +112,9 @@ After changing the manual or a skill, run `python3 scripts/llms/build_llms.py` a
 - Rust against the crate: `skills/eindir-rust/`.
 - C or C++ against the library, or a C objective for Rust drivers: `skills/eindir-c-abi/`.
 - Preparing a commit, fragments, the docs build and version bumps: `skills/eindir-contributing/`.
-  Its `scripts/preflight.py --base origin/main` checks the fragments, the llms files, the version copies and the commit subjects.
+  Its `scripts/preflight.py --base origin/main` checks the fragments and the commit subjects.
 - A new Python export: the binding in `src/python.rs`, the re-export in `python/eindir/__init__.py` if it belongs in `eindir`, a test in `pytest/`, the expected surface in `skills/eindir-python/scripts/surface.py`, the Org page, and a fragment.
-- A version bump: edit `version` in `Cargo.toml`, then run `tools/sync-version.sh`, `cargo update --workspace` and `tools/check-version-drift.sh`.
+- A release: `cog bump` gives every file the version and writes the changelog, as the [shared guide](https://github.com/stackhands/.github/blob/main/RELEASING.md) describes.
 - A fragment: `docs/newsfragments/+<slug>.<type>.rst`, where `<type>` is one of `added`, `changed`, `fixed`, `removed`, `deprecated`, `security`, `dev` or `misc`.
   Code in a fragment takes double backticks, as in reStructuredText.
   Towncrier skips a file with an unknown type or in a subdirectory, without a warning.
@@ -177,8 +172,6 @@ C (see `skills/eindir-c-abi/`):
 
 Repository:
 
-- `cog` on PATH may be cocogitto, the commit checker.
-  The version scripts need cogapp and call it as `python3 -m cogapp`.
 - `cog.toml` lists `rel` among its extra commit types.
   It has no `[packages]` table, because cocogitto `7.0.0` stops at one ("unknown field `packages`").
 
@@ -187,4 +180,4 @@ Releases and the site:
 - A `v*` tag uploads the crate to crates.io and the wheels to PyPI, so `main` can be ahead of both.
   Check `cargo info eindir-core` and `pip index versions eindir` before relying on a released feature.
 - On [the site](https://eindir.rgoswami.me/), a path that does not exist returns the front page with status 200, so that status does not prove that a page exists.
-  Page sources are readable at `/_sources/<page>.rst.txt`, and `llms-full.txt` in the repository has all of them.
+  Page sources are readable at `/_sources/<page>.rst.txt`.

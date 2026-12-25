@@ -1,14 +1,14 @@
 ---
 name: eindir-contributing
-description: Prepare a change to eindir for review. Covers which files to edit for code, the C ABI, the manual and the version, the commit types cog accepts, towncrier fragments, the Org to Sphinx docs build, regenerating llms.txt, and bumping the version from Cargo.toml. Use before committing to eindir, when the lint, version-drift or skills CI jobs fail, or when preparing a release.
+description: Prepare a change to eindir for review. Covers which files to edit for code, the C ABI and the manual, the commit types cog accepts, towncrier fragments, and the docs build. Use before committing to eindir, or when the lint or skills CI jobs fail.
 license: See LICENSE in the eindir repository
-compatibility: The preflight script needs Python 3.11 or newer and git. Its version check also needs cogapp importable from the same Python and cargo 1.89 or newer, and is skipped otherwise. The docs build needs pixi, and network access the first time, when Emacs fetches the ox-rst package.
+compatibility: The preflight script needs Python 3.11 or newer and git. The docs build needs pixi, and network access the first time, when Emacs fetches the ox-rst package.
 ---
 
 # Contributing to eindir
 
 Before you commit, run `scripts/preflight.py --base origin/main` from this skill.
-It checks the fragments, `llms.txt`, the version copies and your commit subjects, as described below.
+It checks the fragments and your commit subjects, as described below.
 
 ## Where a change goes
 
@@ -17,8 +17,7 @@ It checks the fragments, `llms.txt`, the version copies and your commit subjects
 - Pure-Python package: edit `python/eindir/` and its tests in `pytest/`.
 - C ABI: edit `src/ffi.rs`, from which cbindgen writes `eindir-core.h`.
   `tests/ffi_smoke.c`, `tests/header_check.c`, `tests/header_check.cpp` and the headers in `include/` must change with it.
-- Manual: edit `docs/orgmode/**/*.org`, and regenerate `llms.txt` and `llms-full.txt`.
-- Version: edit `version` in `Cargo.toml` only, as "Version" below explains.
+- Manual: edit `docs/orgmode/**/*.org`.
 
 `docs/source/*.rst` and `docs/build/` are generated and ignored by git, so edit the Org files.
 
@@ -47,60 +46,29 @@ Without a warning, it skips a file whose name has no known type or that sits in 
 A name that neither starts with `+` nor consists of digits becomes a link to an issue of that name.
 `scripts/preflight.py` catches all four.
 
-The towncrier draft, `pixi run towncrier-draft`, previews the next release notes under the version in `towncrier.toml`.
-That version is the one `CHANGELOG.md` already has, so bump the version before building the notes for real.
-Fragments are consumed only when a release is prepared.
+A release moves the fragments into `CHANGELOG.md`, as the [shared guide](https://github.com/stackhands/.github/blob/main/RELEASING.md) describes.
+It also gives every file the new version, so a change leaves the version alone.
 
 ## Docs
 
 ```bash
 pixi install -e docs
-pixi run -e docs docbld     # Org to RST, then Sphinx HTML in docs/build/
+pixi run -e docs docbld     # the manual in docs/build/
 ```
 
-`docbld` runs `orgbld` (Emacs exports `docs/orgmode/` to `docs/source/`) and installs `sphinx-rustdocgen` into the environment on its first run.
 Keep the build free of Sphinx warnings.
 
 A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the program.
-`tools/check_org_examples.py` runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
-Run it from the repository root with a Python that has eindir and `apache-tvm-ffi`.
-
-After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
-
-```bash
-python3 scripts/llms/build_llms.py
-```
-
-## Version
-
-The `version` in `Cargo.toml` is the only copy written by hand.
-`pyproject.toml` reads it through maturin, the C and Python libraries report it at run time, and `meson.build`, `CMakeLists.txt`, `pixi.toml` and `towncrier.toml` hold generated copies between cogapp markers.
-To bump it:
-
-```bash
-python3 -m pip install cogapp==3.6.0   # the version CI pins
-tools/sync-version.sh                  # rewrite the generated copies
-cargo update --workspace               # Cargo.lock
-tools/check-version-drift.sh
-```
-
-- Call cogapp as `python3 -m cogapp`, as the scripts do: `cog` on PATH may be cocogitto.
-- Do not edit between `[[[cog` and `[[[end]]]` by hand.
-- After `sync-version.sh` alone, the drift check still fails with `Cargo.lock is out of date; run cargo update --workspace`.
-- With cargo older than 1.85 it prints that same message although the lock file is fine.
-  The real error, a few lines above, is "feature `edition2024` is required".
-  Use `RUSTUP_TOOLCHAIN=stable`.
+CI runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
 
 ## Scripts
 
 `scripts/preflight.py` prints one line per check: ok, FAIL or skip.
 
 ```bash
-python3 scripts/preflight.py                        # fragments, llms.txt, version copies
+python3 scripts/preflight.py                        # fragments
 python3 scripts/preflight.py --base origin/main     # also subjects and a fragment for the change
 python3 scripts/preflight.py --subject "fix(ffi): reject NULL bounds"
 ```
 
 It exits 1 when a check fails.
-The version check needs cogapp in the Python that runs the script and cargo 1.89 or newer.
-Under rustup, set `RUSTUP_TOOLCHAIN=stable`.

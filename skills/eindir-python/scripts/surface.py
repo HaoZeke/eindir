@@ -3,9 +3,8 @@
     python scripts/surface.py
 
 Prints one line per name and exits non-zero when the installed package
-disagrees with the table in SKILL.md. When it does, update that table,
-the pitfalls in the contributor guide and the Python note in
-scripts/llms/llms.toml.
+disagrees with the table in SKILL.md. When it does, update that table and
+the pitfalls in the contributor guide.
 """
 
 import sys
@@ -58,5 +57,5 @@ for name, places in EXPECTED.items():
     print(f"{status:8} {name}: {', '.join(sorted(found)) or 'Rust only'}")
 
 if changed:
-    print(f"{changed} name(s) moved; update SKILL.md, the contributor guide and scripts/llms/llms.toml")
+    print(f"{changed} name(s) moved; update SKILL.md and the contributor guide")
     sys.exit(1)

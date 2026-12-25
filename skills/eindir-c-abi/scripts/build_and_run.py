@@ -17,8 +17,7 @@ it is on PATH and link to the shared library with an rpath. When
 valgrind is on PATH every example runs under it as well.
 
 The DLPack headers come from $DLPACK_ROOT/include when DLPACK_ROOT is
-set, else from the GitHub archive of the DLPack release pinned in
-.github/workflows/ci.yml, checked against the sha256 pinned there.
+set, else from the release that tools/dlpack.sh fetches and checks.
 
 Every c and cpp block in SKILL.md must match a run of lines in one of
 the examples, up to indentation.
@@ -29,25 +28,20 @@ compilers. Under rustup, an older default toolchain fails with "feature
 `edition2024` is required"; run with RUSTUP_TOOLCHAIN=stable.
 """
 
-import hashlib
-import io
 import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import textwrap
 import tomllib
-import urllib.request
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
 ASSETS = SKILL / "assets"
 REPO_URL = "https://github.com/HaoZeke/eindir"
-DLPACK_ARCHIVE = "https://github.com/dmlc/dlpack/archive/refs/tags/v{version}.tar.gz"
 WARNINGS = ["-Wall", "-Wextra", "-Wpedantic", "-Werror"]
 # suffix: (environment variable, default compiler, language standard, SKILL.md fence)
 LANGUAGES = {
@@ -107,40 +101,17 @@ def check_tools(package):
         )
 
 
-def fetch_dlpack(version, sha256, include):
-    url = DLPACK_ARCHIVE.format(version=version)
-    print(f"fetching {url}", flush=True)
-    with urllib.request.urlopen(url) as response:
-        data = response.read()
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != sha256:
-        sys.exit(f"{url} has sha256 {digest}; .github/workflows/ci.yml pins {sha256}")
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        for member in archive.getmembers():
-            parts = Path(member.name).parts
-            if member.isfile() and parts[1:2] == ("include",) and ".." not in parts:
-                target = include.joinpath(*parts[2:])
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(archive.extractfile(member).read())
-
-
 def dlpack_include(checkout, work):
-    ci = (checkout / ".github" / "workflows" / "ci.yml").read_text()
-    version = re.search(r'DLPACK_VERSION:\s*"([^"]+)"', ci).group(1)
-    if os.environ.get("DLPACK_ROOT"):
-        include = Path(os.environ["DLPACK_ROOT"]) / "include"
-    else:
-        include = work / f"dlpack-{version}" / "include"
-        if not (include / "dlpack" / "dlpack.h").is_file():
-            sha256 = re.search(r"DLPACK_SHA256:\s*([0-9a-f]{64})", ci).group(1)
-            fetch_dlpack(version, sha256, include)
+    script = checkout / "tools" / "dlpack.sh"
+    version = re.search(r"^version=(.+)$", script.read_text(), re.M).group(1)
+    root = Path(os.environ.get("DLPACK_ROOT") or work / f"dlpack-{version}")
+    subprocess.run([str(script), str(root)], check=True)
+    include = root / "include"
     header = include / "dlpack" / "dlpack.h"
-    if not header.is_file():
-        sys.exit(f"{header} not found; set DLPACK_ROOT to a DLPack {version} source tree")
     found = re.search(r"#define DLPACK_MAJOR_VERSION (\d+)", header.read_text())
     if not found or found.group(1) != version.split(".")[0]:
         got = f"DLPack major version {found.group(1)}" if found else "a DLPack older than 1.0"
-        sys.exit(f"{header} is {got}; eindir needs DLPack {version}, as pinned in ci.yml")
+        sys.exit(f"{header} is {got}; eindir needs DLPack {version}")
     return include
 
 

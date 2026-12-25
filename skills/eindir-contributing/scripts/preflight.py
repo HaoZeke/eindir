@@ -10,11 +10,6 @@ Each check prints ok, FAIL or skip:
   level, names a type from towncrier.toml, starts with + or an issue
   number, and is not empty. towncrier skips or drops the others without
   a warning, or links an issue named after the file;
-- llms: llms.txt and llms-full.txt match the sources
-  (scripts/llms/build_llms.py --check);
-- version: every copy of the version matches Cargo.toml
-  (tools/check-version-drift.sh). Skipped when this Python cannot import
-  cogapp or cargo is older than the rust-version in Cargo.toml;
 - subjects: with --base, each commit subject since the merge base, and
   the --subject text, starts with a type that cog accepts and does not
   end with a period;
@@ -27,8 +22,6 @@ and git.
 """
 
 import argparse
-import importlib.util
-import os
 import re
 import subprocess
 import sys
@@ -107,49 +100,6 @@ def check_fragments(repo):
         report("ok", "fragments", f"{len(fragments)} pending")
 
 
-def check_llms(repo):
-    generator = repo / "scripts" / "llms" / "build_llms.py"
-    if not generator.is_file():
-        report("skip", "llms", f"no {generator.relative_to(repo)}")
-        return
-    done = subprocess.run([sys.executable, str(generator), "--check"], cwd=repo, capture_output=True, text=True)
-    if done.returncode == 0:
-        report("ok", "llms", "llms.txt and llms-full.txt are current")
-    else:
-        report("FAIL", "llms", (done.stdout + done.stderr).strip())
-
-
-def cargo_too_old(repo):
-    rust_version = tomllib.loads((repo / "Cargo.toml").read_text())["package"]["rust-version"]
-    try:
-        out = subprocess.run(["cargo", "--version"], capture_output=True, text=True, check=True).stdout
-    except (OSError, subprocess.CalledProcessError):
-        return "cargo not found"
-    found = tuple(int(p) for p in re.search(r"(\d+)\.(\d+)", out).groups())
-    if found < tuple(int(p) for p in rust_version.split(".")[:2]):
-        return (
-            f"{out.strip()} is older than rust-version {rust_version}, and the script would"
-            " blame Cargo.lock; with rustup, rerun with RUSTUP_TOOLCHAIN=stable"
-        )
-    return None
-
-
-def check_version(repo):
-    if importlib.util.find_spec("cogapp") is None:
-        report("skip", "version", f"{sys.executable} cannot import cogapp (pip install cogapp)")
-        return
-    reason = cargo_too_old(repo)
-    if reason:
-        report("skip", "version", reason)
-        return
-    env = dict(os.environ, PYTHON=sys.executable)
-    done = subprocess.run(["bash", "tools/check-version-drift.sh"], cwd=repo, env=env, capture_output=True, text=True)
-    if done.returncode == 0:
-        report("ok", "version", "every copy matches Cargo.toml")
-    else:
-        report("FAIL", "version", (done.stdout + done.stderr).strip())
-
-
 def commit_types(repo):
     custom = tomllib.loads((repo / "cog.toml").read_text()).get("commit_types", {})
     return sorted(set(COG_DEFAULT_TYPES) | set(custom))
@@ -202,8 +152,6 @@ def main():
     args = parser.parse_args()
     repo = find_checkout()
     check_fragments(repo)
-    check_llms(repo)
-    check_version(repo)
     subjects = list(args.subject)
     if args.base:
         merge_base = git(repo, "merge-base", args.base, "HEAD").strip()
