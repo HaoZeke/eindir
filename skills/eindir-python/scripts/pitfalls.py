@@ -53,6 +53,8 @@ if tuple(int(p) for p in _core.__version__.split(".")[:2]) >= (0, 8):
     check("Bounds with low > high", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])), raises="ValueError")
     check("Bounds.clip with the wrong length", lambda: bounds.clip(np.array([0.0])), raises="ValueError")
     check("Bounds with an infinite bound", lambda: _core.Bounds(np.array([0.0]), np.array([np.inf])), raises="ValueError")
+    check("Bounds with a NaN slack", lambda: _core.Bounds(np.array([0.0]), np.array([1.0]), float("nan")), raises="ValueError")
+    check("Bounds with a NaN coordinate", lambda: _core.Bounds(np.array([float("nan")]), np.array([1.0])), raises="ValueError")
     check("Bounds.contains with the wrong length", lambda: bounds.contains(np.array([0.0])), value=lambda r: r is False)
 else:
     check("Bounds with low > high, in 0.5.1", lambda: _core.Bounds(np.array([1.0]), np.array([0.0])))
@@ -98,6 +100,21 @@ check("PyObjective used from another thread", eval_in_thread, raises="PanicExcep
 check(
     "_core.low_discrepancy_points with low > high",
     lambda: _core.low_discrepancy_points(np.array([1.0]), np.array([0.0]), 2),
+    raises="ValueError",
+)
+check(
+    "_core.low_discrepancy_points with a NaN bound",
+    lambda: _core.low_discrepancy_points(np.array([np.nan]), np.array([1.0]), 2),
+    raises="ValueError",
+)
+check(
+    "_core.shifted_low_discrepancy_points with low > high",
+    lambda: _core.shifted_low_discrepancy_points(np.array([1.0]), np.array([0.0]), 2),
+    raises="ValueError",
+)
+check(
+    "_core.shifted_low_discrepancy_points with a NaN bound",
+    lambda: _core.shifted_low_discrepancy_points(np.array([0.0]), np.array([np.nan]), 2),
     raises="ValueError",
 )
 check(

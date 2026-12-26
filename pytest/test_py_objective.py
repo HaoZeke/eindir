@@ -1,6 +1,7 @@
 """Round-trip tests for the eindir._core PyObjective / Bounds / FPair classes."""
 
 import numpy as np
+import pytest
 import eindir
 from eindir import _core as core
 
