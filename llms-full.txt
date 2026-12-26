@@ -533,7 +533,8 @@ fn main() {
     // Fit c + sum_j g_j(x_j), each g_j a degree-8 Chebyshev series.
     let pilot = low_discrepancy_points(&bounds, 128, 1);
     let y: Array1<f64> = pilot.outer_iter().map(f).collect();
-    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), 8);
+    let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), 8)
+        .expect("shifted normal equations");
 
     // The function is separable, so the fit is close on points it has not seen.
     let fresh = low_discrepancy_points(&bounds, 64, 1000);
@@ -577,6 +578,8 @@ reduced Rastrigin at r = 1: 2
 - `AdditiveSurrogate::fit(x, y, bounds, degree)` fits `c + sum_j g_j(x_j)`, with each `g_j` a Chebyshev series up to degree `degree` in coordinate `j`.
   The rows of `x` are the pilot points and `y` their values; it needs more rows than `degree`.
   It runs 12 backfitting passes, refitting one coordinate at a time against the residual of the others; `fit_backfit` takes the number of passes.
+  Both return `Result`. `Error::NormalEquations` means the shifted normal equations of one coordinate have no finite solution, and the message names that coordinate.
+  Columns that are equal, or constant in one coordinate, still have a factor.
 - `value` and `gradient` evaluate the fit; the surrogate also implements `Objective` and `Gradient`, so any driver can use it in place of the true function.
 - `sample(n, temperature, grid_m, &mut rng)` draws `n` points from `exp(-(f - f_min) / T)` of the fit, one coordinate at a time by inverse CDF on a grid of `grid_m` nodes.
   `temperature` is in the units of the fitted values.
@@ -2003,10 +2006,12 @@ An integrator such as anneal's `gle_langevin` driver moves them.
 let pilot = low_discrepancy_points(&bounds, 128, 1);
 let y: Array1<f64> = pilot.outer_iter().map(f).collect();
 let degree = 8;
-let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree);
+let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree)
+    .expect("shifted normal equations");
 ```
 
 `AdditiveSurrogate::fit(x, y, bounds, degree)` fits `c + sum_j g_j(x_j)` with a degree-`degree` Chebyshev series per coordinate, by 12 backfitting passes (`fit_backfit` takes the count).
+It returns `Result`. The error is `Error::NormalEquations` when a coordinate's shifted normal equations have no finite solution, and the message names that coordinate.
 It is an `Objective` and a `Gradient`, and `sample(n, temperature, grid_m, rng)` draws `n` independence proposals inside the box from `exp(-(f - f_min) / T)`.
 `ChebyshevSurrogate::new(bounds, terms, coeffs)` evaluates a total-degree Chebyshev series whose multi-indices and coefficients you supply.
 No routine in eindir fits them.

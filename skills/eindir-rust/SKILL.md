@@ -137,10 +137,12 @@ An integrator such as anneal's `gle_langevin` driver moves them.
 let pilot = low_discrepancy_points(&bounds, 128, 1);
 let y: Array1<f64> = pilot.outer_iter().map(f).collect();
 let degree = 8;
-let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree);
+let surrogate = AdditiveSurrogate::fit(pilot.view(), y.view(), bounds.clone(), degree)
+    .expect("shifted normal equations");
 ```
 
 `AdditiveSurrogate::fit(x, y, bounds, degree)` fits `c + sum_j g_j(x_j)` with a degree-`degree` Chebyshev series per coordinate, by 12 backfitting passes (`fit_backfit` takes the count).
+It returns `Result`. The error is `Error::NormalEquations` when a coordinate's shifted normal equations have no finite solution, and the message names that coordinate.
 It is an `Objective` and a `Gradient`, and `sample(n, temperature, grid_m, rng)` draws `n` independence proposals inside the box from `exp(-(f - f_min) / T)`.
 `ChebyshevSurrogate::new(bounds, terms, coeffs)` evaluates a total-degree Chebyshev series whose multi-indices and coefficients you supply.
 No routine in eindir fits them.
