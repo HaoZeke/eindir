@@ -342,7 +342,7 @@ mod try_new {
             .or_else(|| caught.downcast_ref::<&str>().map(|s| (*s).to_owned()))
             .expect("a message");
         assert!(
-            text.contains("low < high required for Uniform sampling"),
+            text.contains("low[0] and high[0] give no interval to sample"),
             "{text}"
         );
     }
