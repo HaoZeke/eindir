@@ -1,5 +1,28 @@
 <script defer src="https://antics-api.turtletech.us/antics.js" data-token="b8398350bb3b46588d8d66a95687d665" data-errors="true"></script>
 <script defer src="https://snapper.turtletech.us/sembr.js" data-sembr-engine="wasm"></script>
+{%- if pagename in ("genindex", "py-modindex", "search", "rust-items") %}
+  {% include "components/meta-opengraph.html" %}
+{%- endif %}
+<meta name="twitter:image" content="{{ (meta.cover or meta.image)|e }}">
+{% if pagename == "index" %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "eindir",
+  "description": "Explore objective functions, finite differences and low-discrepancy sampling in eindir, with examples for Rust, Python, C and C++.",
+  "url": "https://eindir.rgoswami.me/",
+  "codeRepository": "https://github.com/HaoZeke/eindir",
+  "programmingLanguage": [
+    "Rust",
+    "Python",
+    "C",
+    "C++"
+  ],
+  "image": "https://eindir.rgoswami.me/_static/preview.png"
+}
+</script>
+{% endif %}
 <style>
 .manual-services{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5rem 1rem;padding:1rem 0;max-width:100%;box-sizing:border-box}
 .manual-services a{display:inline-flex;align-items:center;min-height:44px;max-width:100%}

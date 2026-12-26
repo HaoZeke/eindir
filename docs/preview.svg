@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title desc">
+  <title id="title">eindir</title>
+  <desc id="desc">Explore objective functions, finite differences and low-discrepancy sampling in eindir, with examples for Rust, Python, C and C++.</desc>
+  <rect width="1200" height="630" fill="#132137"/>
+  <path d="M712 0h488v630H712z" fill="#81e1cd"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#faf7ed">
+    <text x="62" y="90" fill="#81e1cd" font-size="22" font-weight="bold" letter-spacing="4">OPTIMIZATION</text>
+    <text x="56" y="285" font-weight="bold" font-size="99" letter-spacing="-3">eindir</text>
+    <text x="61" y="407" font-size="35">Sample a bounded domain</text>
+    <text x="61" y="455" font-size="35">in Rust or Python.</text>
+    <path d="M62 533h585" stroke="#6b7889"/>
+    <text x="62" y="579" font-family="DejaVu Sans Mono, monospace" font-size="20" fill="#81e1cd">eindir.rgoswami.me</text>
+  </g>
+  <g transform="translate(780 140)">
+    <path d="M0 0L350 0" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 0L0 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 70L350 70" stroke="#388f89" stroke-width="1"/>
+    <path d="M70 0L70 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 140L350 140" stroke="#388f89" stroke-width="1"/>
+    <path d="M140 0L140 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 210L350 210" stroke="#388f89" stroke-width="1"/>
+    <path d="M210 0L210 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 280L350 280" stroke="#388f89" stroke-width="1"/>
+    <path d="M280 0L280 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M0 350L350 350" stroke="#388f89" stroke-width="1"/>
+    <path d="M350 0L350 350" stroke="#388f89" stroke-width="1"/>
+    <circle cx="175" cy="117" r="12" fill="#faf7ed"/>
+    <circle cx="88" cy="233" r="12" fill="#faf7ed"/>
+    <circle cx="263" cy="39" r="12" fill="#faf7ed"/>
+    <circle cx="44" cy="156" r="12" fill="#faf7ed"/>
+    <circle cx="219" cy="272" r="12" fill="#faf7ed"/>
+    <circle cx="131" cy="78" r="6" fill="#132137"/>
+    <circle cx="306" cy="194" r="6" fill="#132137"/>
+    <circle cx="22" cy="311" r="6" fill="#132137"/>
+    <circle cx="197" cy="13" r="6" fill="#132137"/>
+    <circle cx="109" cy="130" r="6" fill="#132137"/>
+    <circle cx="284" cy="246" r="6" fill="#132137"/>
+    <circle cx="66" cy="52" r="6" fill="#132137"/>
+    <circle cx="241" cy="169" r="6" fill="#132137"/>
+    <circle cx="153" cy="285" r="6" fill="#132137"/>
+    <circle cx="328" cy="91" r="6" fill="#132137"/>
+    <circle cx="11" cy="207" r="6" fill="#132137"/>
+    <circle cx="186" cy="324" r="6" fill="#132137"/>
+    <circle cx="98" cy="26" r="6" fill="#132137"/>
+    <circle cx="273" cy="143" r="6" fill="#132137"/>
+    <circle cx="55" cy="259" r="6" fill="#132137"/>
+    <circle cx="230" cy="65" r="6" fill="#132137"/>
+    <circle cx="142" cy="181" r="6" fill="#132137"/>
+    <circle cx="317" cy="298" r="6" fill="#132137"/>
+    <circle cx="33" cy="104" r="6" fill="#132137"/>
+    <circle cx="208" cy="220" r="6" fill="#132137"/>
+    <circle cx="120" cy="337" r="6" fill="#132137"/>
+    <circle cx="295" cy="4" r="6" fill="#132137"/>
+    <circle cx="77" cy="121" r="6" fill="#132137"/>
+    <circle cx="252" cy="238" r="6" fill="#132137"/>
+    <circle cx="164" cy="43" r="6" fill="#132137"/>
+    <circle cx="339" cy="160" r="6" fill="#132137"/>
+    <circle cx="5" cy="277" r="6" fill="#132137"/>
+    <circle cx="180" cy="82" r="6" fill="#132137"/>
+    <circle cx="93" cy="199" r="6" fill="#132137"/>
+    <circle cx="268" cy="315" r="6" fill="#132137"/>
+    <circle cx="49" cy="17" r="6" fill="#132137"/>
+    <circle cx="224" cy="134" r="6" fill="#132137"/>
+    <circle cx="137" cy="251" r="6" fill="#132137"/>
+    <circle cx="312" cy="56" r="6" fill="#132137"/>
+    <circle cx="27" cy="173" r="6" fill="#132137"/>
+    <circle cx="202" cy="290" r="6" fill="#132137"/>
+    <circle cx="115" cy="95" r="6" fill="#132137"/>
+    <circle cx="290" cy="212" r="6" fill="#132137"/>
+    <circle cx="71" cy="328" r="6" fill="#132137"/>
+    <circle cx="246" cy="30" r="6" fill="#132137"/>
+    <circle cx="159" cy="147" r="6" fill="#132137"/>
+    <circle cx="334" cy="264" r="6" fill="#132137"/>
+    <circle cx="16" cy="69" r="6" fill="#132137"/>
+    <circle cx="191" cy="186" r="6" fill="#132137"/>
+    <circle cx="104" cy="302" r="6" fill="#132137"/>
+    <circle cx="279" cy="108" r="6" fill="#132137"/>
+    <circle cx="60" cy="225" r="6" fill="#132137"/>
+    <circle cx="235" cy="341" r="6" fill="#132137"/>
+    <circle cx="148" cy="9" r="6" fill="#132137"/>
+    <circle cx="323" cy="125" r="6" fill="#132137"/>
+    <circle cx="38" cy="242" r="6" fill="#132137"/>
+    <circle cx="213" cy="48" r="6" fill="#132137"/>
+    <circle cx="126" cy="164" r="6" fill="#132137"/>
+    <circle cx="301" cy="281" r="6" fill="#132137"/>
+    <circle cx="82" cy="86" r="6" fill="#132137"/>
+    <circle cx="257" cy="203" r="6" fill="#132137"/>
+    <circle cx="170" cy="320" r="6" fill="#132137"/>
+    <circle cx="345" cy="22" r="6" fill="#132137"/>
+    <circle cx="3" cy="138" r="6" fill="#132137"/>
+    <circle cx="178" cy="255" r="6" fill="#132137"/>
+    <circle cx="90" cy="60" r="6" fill="#132137"/>
+    <circle cx="265" cy="177" r="6" fill="#132137"/>
+    <circle cx="46" cy="294" r="6" fill="#132137"/>
+  </g>
+</svg>
