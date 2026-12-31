@@ -6,7 +6,7 @@ The Python package =eindir= is distributed on PyPI as a maturin-built wheel.
 The Rust extension is exposed as the submodule =eindir._core=.
 The package source lives at =python/eindir/= in the repo and is installed via =maturin develop --features python= during development.
 
-* C and C++ (cargo-c)
+* Native language bindings via cargo-c
 
 The Rust crate produces a =cdylib=, =staticlib=, generated header =eindir-core.h=, and pkg-config metadata =eindir-core.pc= via cargo-c.
 
@@ -41,7 +41,7 @@ The value and the bounds of an objective stay in host memory.
 Off the CPU, eindir checks the dtype, the shape and the strides of a tensor, but not its address; =data= is an opaque handle on some devices.
 
 - =eindir_set_last_error(message)= sets the text that =eindir_last_error()= returns.
-  A callback that fails calls it before it returns, so that the caller can read the reason.
+  A failing callback calls it before returning, so the caller can read the reason.
 - A consumer finds out whether the library can do this from =EINDIR_ABI_FEATURE_DEVICE_TENSORS= in the features of =eindir_core_abi_stamp()=.
 - Rust drivers pass host arrays.
   =EindirObjectiveWrapper= returns NaN for an objective that takes tensors on another device only.

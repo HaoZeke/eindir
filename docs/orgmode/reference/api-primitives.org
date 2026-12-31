@@ -1,14 +1,14 @@
-#+TITLE: API Primitives (Python)
+#+TITLE: Python API primitives
 #+OPTIONS: toc:nil todo:nil num:nil author:nil ^:nil
 
 The Python package has two layers: =eindir._core=, the extension that is compiled from =eindir-core=, and =eindir=, which is pure Python.
 It covers much less than the Rust crate.
 
-* eindir._core
+* Extension module =eindir._core=
 
 | Name                                                           | What it is                                                                                                         |
 |----------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------|
-| =__version__=                                                  | The version of =eindir-core= that the extension was built from. =eindir.__version__= does not exist.               |
+| =__version__=                                                  | The version of =eindir-core= that the extension was built from. The top-level =eindir= module omits =__version__=. |
 | =Bounds(low, high, slack=1e-6)=                                | A box, with the attributes =dims= and =slack= and the methods =contains(x)= and =clip(x)=.                         |
 | =FPair(pos, val)=                                              | A position and its value, with the attributes =pos= and =val=.                                                     |
 | =PyObjective(fn_, bounds, grad_fn=None)=                       | A Python function as an objective, with the attributes =dim= and =bounds= and the methods =eval(x)= and =grad(x)=. |
@@ -21,13 +21,13 @@ Lists, integer arrays and strided views raise =TypeError=.
 - =Bounds= raises =ValueError= when the lengths differ, when there is no coordinate, for a bound that is not finite, for =low[i] > high[i]= and for a slack that is negative or not finite.
   The point functions check their bounds in the same way.
 - =Bounds.clip= raises =ValueError= for a point of the wrong length, and =Bounds.contains= returns False.
-- =PyObjective.eval= does not check the length of =x=.
+- =PyObjective.eval= forwards =x= directly without checking its length.
   An exception from =fn_= reaches the caller.
 - =PyObjective.grad= raises =ValueError= without =grad_fn=.
 - A =PyObjective= that is used from another thread than the one that made it raises =pyo3_runtime.PanicException=.
-  =PanicException= is a =BaseException=, so =except Exception= does not catch it.
+  =PanicException= inherits from =BaseException=, bypassing =except Exception=.
 
-* eindir
+* Top-level =eindir= module
 
 | Name                                                     | What it is                                                                                                       |
 |----------------------------------------------------------+------------------------------------------------------------------------------------------------------------------|

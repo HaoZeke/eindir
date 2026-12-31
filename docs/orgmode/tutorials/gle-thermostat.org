@@ -36,6 +36,6 @@ In a crate of your own it needs =cargo add eindir-core ndarray@0.17 rand@0.9=.
 
 * In an integrator
 
-The thermostat only updates momenta, and each call to =step= advances them by the =dt= it was built with, so call it once per timestep.
+The thermostat updates momenta alone. Each =step= call advances them by the configured =dt=, so call it once per timestep.
 The GLE driver of anneal calls it after the force kick that ends the step.
 [[file:../howto/using-with-anneal.org][Using with anneal]] says where it plugs in.

@@ -1,6 +1,8 @@
 ![Logo](./branding/logo/eindir_logo.png)
 
-# eindir [![DOI](https://zenodo.org/badge/605541458.svg)](https://zenodo.org/doi/10.5281/zenodo.10672737)
+# Primitives for numerical optimization (eindir)
+
+[![Digital object identifier (DOI)](https://zenodo.org/badge/605541458.svg)](https://zenodo.org/doi/10.5281/zenodo.10672737)
 
 
 A set of "particles" or components mainly focused on working with functions in ND.
@@ -104,7 +106,7 @@ Each change adds a `towncrier` fragment to `docs/newsfragments/`.
 The version is set in `Cargo.toml` alone, and `tools/sync-version.sh` copies it to the other files.
 
 ## License
-MIT
+Massachusetts Institute of Technology (MIT) license.
 
 ## Relation to anneal
 

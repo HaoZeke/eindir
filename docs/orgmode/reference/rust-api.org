@@ -1,11 +1,11 @@
-#+TITLE: Rust API Reference
+#+TITLE: Rust API reference
 #+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
 
-* Rust API Reference
+* Rust API reference
 
-The =eindir-core= crate provides the Objective trait, bound handling, low-discrepancy generators, coloured-noise GLE thermostat machinery, surrogate models, reduced objectives, and the Rust surfaces behind the Python and C bindings.
+The =eindir-core= crate provides the Objective trait, bound handling, low-discrepancy generators, coloured-noise generalized Langevin equation (GLE) thermostat machinery, surrogate models, reduced objectives, and the Rust surfaces behind the Python and C bindings.
 
-The generated API documentation comes from the crate source through =sphinxcontrib_rust= and =sphinx-rustdoc-postprocess=, then links into this site under the same reference tree as the user-facing primitive summaries.
+This =eindir-core= crate API documentation comes from the Rust source through =sphinxcontrib_rust= and =sphinx-rustdoc-postprocess=, linking into this site under the same reference tree as the user-facing primitive summaries.
 
 #+begin_export rst
 See also:

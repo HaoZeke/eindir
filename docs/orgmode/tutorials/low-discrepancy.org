@@ -77,6 +77,6 @@ The Python and Rust functions give the same points for the same arguments.
 * Choosing the arguments
 
 - Use =skip= to continue a sequence across calls, for example to add points to a pilot design without repeating any.
-- Use the shifted version when you need several independent designs of the same size, such as one per replica, or an error estimate across shifts.
+- Use the shifted version when you need multiple independent designs of the same size, such as one per replica, or an error estimate across shifts.
 - Use the anchored version when the optimum may sit on the boundary; a plain Halton design never hits a corner after point 0.
 - In many dimensions, coordinates built on large primes can line up in pairs for small =n=.

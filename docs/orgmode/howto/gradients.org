@@ -1,7 +1,7 @@
 #+TITLE: Gradients
 #+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
 
-Many drivers (GLE-Langevin, HMC, some surrogates) benefit from or require gradients.
+Many drivers (generalized Langevin equation (GLE) dynamics, Hamiltonian Monte Carlo (HMC), some surrogates) benefit from or require gradients.
 
 * Supplying a gradient
 

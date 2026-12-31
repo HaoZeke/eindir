@@ -1,12 +1,12 @@
-#+TITLE: The Primitives (traits & design)
+#+TITLE: Primitives, traits, and design
 #+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
 
 * Objective
 The central abstraction: a callable with bounds, optional gradient, and a protocol that both Rust and Python sides understand.
-Everything else (low-disc, GLE, surrogates, anneal drivers) is built to consume or produce Objectives.
+Everything else (low-disc, generalized Langevin equation (GLE), surrogates, anneal drivers) is built to consume or produce Objectives.
 
 ** Fallible evaluation
-=Objective::eval= cannot fail.
+=Objective::eval= always returns a scalar value.
 A surface that can fail implements =TryObjective= and =TryGradient= instead, with an error type of its own that reaches the caller unchanged; every =Objective= is already one, with =Error = Infallible=.
 See [[file:fallible-objectives.org][Fallible objectives]].
 
@@ -19,5 +19,5 @@ Coloured noise via auxiliary momenta + drift matrix.
 The optimal-sampling construction (from the same primitives) gives a drift that flattens efficiency; the user only chooses the band (omega0) and timestep.
 
 * Surrogates
-Cheap stand-ins that plug directly into the Obj or Move slot, while the true objective handles the acceptance decision and the reported answer.
+Surrogates plug directly into the Obj or Move slot as cheap stand-ins. The true objective still governs acceptance and the reported answer.
 That shared trait design lets one fitted model serve evaluation, proposal, and (via tempering) cooling.
