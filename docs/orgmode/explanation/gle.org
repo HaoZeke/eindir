@@ -9,7 +9,8 @@ The augmented vector evolves under a drift matrix =A= and a noise covariance cho
 
 For a physical momentum =p= and auxiliary coordinates =s=, the thermostat acts on the stacked state =(p, s)=.
 The =GleThermostat= type stores the drift, timestep, temperature, and mass scaling needed by the BAB propagator used downstream in =anneal=.
-The supporting routines in =src/gle.rs= provide:
+The arithmetic is implemented in =eindir-sample= and wrapped by =src/gle.rs=.
+The wrapper keeps the previous signatures. The routines are:
 
 - =matrix_exp= for the small dense propagator, using Taylor expansion with scaling and squaring.
 - =ldl_sqrt= for a stable square root of the stationary covariance.

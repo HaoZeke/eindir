@@ -215,6 +215,7 @@ version = "0.12.0"
 dependencies = [
  "criterion",
  "dlpk",
+ "eindir-sample",
  "nalgebra",
  "ndarray",
  "num-dual",
@@ -225,6 +226,16 @@ dependencies = [
  "rand",
  "rand_distr",
  "rayon",
+ "rgsafemath-core",
+ "thiserror",
+]
+
+[[package]]
+name = "eindir-sample"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "rand_distr",
  "rgsafemath-core",
  "thiserror",
 ]

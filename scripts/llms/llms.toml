@@ -63,6 +63,7 @@ contributing = "Setup, commit types, towncrier fragments, the single version sou
 "dev/best_practices" = "Use one Objective for every driver, prefer low-discrepancy starts, reuse a fitted GLE drift, use surrogates as objectives or proposals, and keep arrays in one array namespace."
 "explanation/fallible-objectives" = "The TryObjective, TryGradient and TryDifferentiableObjective traits with a caller-chosen error type, their blanket impls for infallible objectives, the adapters, the C status-and-message callbacks, and how rgmin should return the error unchanged."
 "explanation/gle" = "What the GLE thermostat stores and computes, why the covariance fixes correctness while the drift sets the speed, and how anneal drives it."
+"explanation/sample" = "Whitened HMC, NUTS, Langevin, metrics, constraints, warmup, colored noise, transforms and diagnostics in eindir-sample, plus the colored-noise signatures eindir-core still exports."
 "explanation/primitives" = "The design of the Objective, low-discrepancy, GLE and surrogate primitives and how they feed one another."
 "explanation/surrogates" = "The additive surrogate as a rank-1 functional tensor train, its O(d) independence sampling and the Metropolis correction on the true objective."
 faq = "The licence (MIT) and how to cite eindir."

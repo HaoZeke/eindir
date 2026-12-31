@@ -86,6 +86,7 @@ The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component alg
    explanation/primitives
    explanation/fallible-objectives
    explanation/gle
+   explanation/sample
    explanation/surrogates
 #+end_export
 

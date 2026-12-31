@@ -1,0 +1,20 @@
+[package]
+name = "eindir-sample"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT"
+description = "Sampling kernels shared by eindir, rgflux and anneal."
+repository = "https://github.com/HaoZeke/eindir"
+categories = ["science", "mathematics"]
+keywords = ["sampling", "langevin", "mcmc"]
+readme = "README.md"
+
+[dependencies]
+rand = "^0.9"
+rand_distr = "^0.5"
+rgsafemath-core = "^0.25"
+thiserror = "^2"
+
+[lints.clippy]
+disallowed_methods = "allow"

@@ -4,8 +4,9 @@
 
 #+BEGIN_EXAMPLE
 eindir/
-  Cargo.toml          Rust crate (lib + cdylib + staticlib)
-  src/                Rust source
+  Cargo.toml          workspace root and eindir-core (lib + cdylib + staticlib)
+  src/                eindir-core source
+  crates/eindir-sample/   whitened sampler, versioned on its own
   include/            hand-written C++ companion headers
   python/eindir/      Python package (mixed maturin layout)
   pytest/             pytest suite

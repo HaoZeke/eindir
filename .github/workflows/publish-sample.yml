@@ -1,0 +1,28 @@
+name: Publish eindir-sample
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# eindir-sample is published before eindir-core. The first upload cannot use
+# trusted publishing, which only covers a crate that already exists. The
+# maintainer creates the crate with a crates.io token and stores that token
+# as CARGO_REGISTRY_TOKEN. Later
+# sample releases can use this workflow. It does not run on v* tags: those
+# publish eindir-core and the Python package.
+jobs:
+  publish:
+    name: Publish eindir-sample to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+
+      - name: Publish eindir-sample
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish -p eindir-sample --locked

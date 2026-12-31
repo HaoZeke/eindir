@@ -33,6 +33,7 @@ rand        = "0.9"
 rand_distr  = "0.5"
 rayon       = "1.10"
 rgsafemath-core = "0.25"
+eindir-sample = { path = "crates/eindir-sample", version = "0.1.0" }
 
 [dev-dependencies]
 criterion = { version = "0.6", features = ["html_reports"] }
@@ -74,6 +75,11 @@ features = ["gradient", "batch", "try_callbacks", "device_tensors"]
 [profile.dist]
 inherits = "release"
 lto      = "thin"
+
+[workspace]
+resolver = "3"
+members = [".", "crates/eindir-sample"]
+default-members = ["."]
 
 [lints.clippy]
 disallowed_methods = "allow"

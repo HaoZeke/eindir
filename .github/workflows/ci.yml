@@ -42,6 +42,9 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --all-features --all-targets -- -D warnings
 
+      - name: cargo clippy eindir-sample
+        run: cargo clippy -p eindir-sample --all-targets -- -D warnings
+
       - name: Conventional commits check
         uses: cocogitto/cocogitto-action@c7a74f5406bab86da17da0f0e460a69f8219a68c # v3
         with:
@@ -128,6 +131,13 @@ jobs:
 
       - name: cargo test --all-features
         run: cargo test --all-features
+
+      - name: cargo test eindir-sample
+        run: cargo test -p eindir-sample --all-targets
+
+      # `--all-targets` does not run doctests.
+      - name: cargo test eindir-sample docs
+        run: cargo test -p eindir-sample --doc
 
       - name: Create virtualenv
         shell: bash

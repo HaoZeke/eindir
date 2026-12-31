@@ -702,8 +702,9 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/archi
 
 ```text
 eindir/
-  Cargo.toml          Rust crate (lib + cdylib + staticlib)
-  src/                Rust source
+  Cargo.toml          workspace root and eindir-core (lib + cdylib + staticlib)
+  src/                eindir-core source
+  crates/eindir-sample/   whitened sampler, versioned on its own
   include/            hand-written C++ companion headers
   python/eindir/      Python package (mixed maturin layout)
   pytest/             pytest suite
@@ -895,7 +896,8 @@ The augmented vector evolves under a drift matrix `A` and a noise covariance cho
 
 For a physical momentum `p` and auxiliary coordinates `s`, the thermostat acts on the stacked state `(p, s)`.
 The `GleThermostat` type stores the drift, timestep, temperature, and mass scaling needed by the BAB propagator used downstream in `anneal`.
-The supporting routines in `src/gle.rs` provide:
+The arithmetic is implemented in `eindir-sample` and wrapped by `src/gle.rs`.
+The wrapper keeps the previous signatures. The routines are:
 
 - `matrix_exp` for the small dense propagator, using Taylor expansion with scaling and squaring.
 - `ldl_sqrt` for a stable square root of the stationary covariance.
@@ -921,6 +923,37 @@ Objective values and accepted states remain owned by `anneal`; `eindir` supplies
 This division matters for the implementation.
 The same drift and covariance code can be used by the standalone GLE tutorial, by anneal's simulated-annealing driver, and by benchmark scripts that compare white-noise and colored-noise sampling.
 No driver needs a private copy of the matrix exponential, covariance square root, or fitted drift constants.
+
+## Sampler kernels
+
+Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/sample.org
+
+### A second crate
+
+`eindir-sample` is the sampling crate in this workspace.
+Its version is independent of `eindir-core`.
+The first release is 0.1.0.
+`eindir-core` depends on that version and does not reimplement the propagator.
+
+The crate publishes the whitened kernels, metrics and constraints, one windowed warmup, the colored-noise plan, transforms, and the diagnostics.
+
+- `gle` builds `T = exp(-dt A)` and one triangular noise factor `S` with `S S^T = k_B (C - T C T^T)` (Ceriotti, Bussi and Parrinello, J. Chem. Theory Comput. 6, 1170, 2010).
+  `VelocityGle` applies that update to Cartesian velocities and to a tangent.
+- `langevin` is the splitting of Leimkuhler and Matthews, Applied Mathematics Research eXpress 2013, article abt010.
+  The drift can use the shared metric, and a wall reflection uses the whitened normal.
+- `hmc` and `nuts` integrate a whitened velocity.
+  A caller can hand the chain a velocity and a cached energy.
+
+### What stays in eindir-core
+
+`eindir_core::gle` keeps `matrix_exp`, `ldl_sqrt`, `GleThermostat` and `optimal_sampling_drift`.
+Those functions take the same `ndarray` arguments as before.
+The thermostat constructor still uses 20 Taylor terms and 10 squarings.
+That fixed count is wrong once the 1-norm of `-dt A` passes several thousand.
+`eindir_sample::gle::GlePropagator::from_drift` scales the exponential until the 1-norm is at most one half, and the in-place update uses that form.
+
+Publish `eindir-sample` 0.1.0 before `eindir-core`.
+The upload notes stay outside the crate.
 
 ## Surrogate Mechanics
 

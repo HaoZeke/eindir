@@ -208,7 +208,7 @@ jobs:
             echo "eindir-core ${ver} already on crates.io; nothing to upload."
             exit 0
           fi
-          cargo publish --locked
+          cargo publish --locked -p eindir-core
 
   github-release:
     name: GitHub Release
