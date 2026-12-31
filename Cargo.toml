@@ -74,3 +74,6 @@ features = ["gradient", "batch", "try_callbacks", "device_tensors"]
 [profile.dist]
 inherits = "release"
 lto      = "thin"
+
+[lints.clippy]
+disallowed_methods = "allow"

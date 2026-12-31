@@ -22,7 +22,7 @@
 use crate::{Bounds, DifferentiableObjective, Error, Objective, gradient::Gradient};
 use ndarray::{Array1, Array2, ArrayView1, ArrayView2};
 use rand::Rng;
-use rgsafemath_core::{SpdFactor, SpdFactorError, StorageOrder};
+use rgsafemath_core::{SpdFactor, SpdFactorError, StorageOrder, Sum2, exp_certified};
 
 /// First-kind Chebyshev values `T_1..T_degree` at a unit coordinate `t` in
 /// `[-1, 1]` (the constant `T_0` is carried by a shared intercept and omitted).
@@ -292,20 +292,21 @@ impl AdditiveSurrogate {
             }
             // tempered weights and their normalised CDF
             let mut cdf = vec![0.0f64; grid_m];
-            let mut acc = 0.0;
+            let mut acc = Sum2::new();
             for g in 0..grid_m {
                 let weight = if energy[g].is_finite() {
                     let z = ((energy[g] - emin) / temp).clamp(0.0, 700.0);
-                    (-z).exp()
+                    exp_certified(-z)
                 } else {
                     0.0
                 };
                 if weight.is_finite() {
-                    acc += weight;
+                    acc.add(weight);
                 }
-                cdf[g] = acc;
+                cdf[g] = acc.value();
             }
-            if !acc.is_finite() || acc <= 0.0 {
+            let total = acc.value();
+            if !total.is_finite() || total <= 0.0 {
                 for s in 0..n {
                     out[[s, j]] = lo + rng.random::<f64>() * span;
                 }
@@ -317,7 +318,7 @@ impl AdditiveSurrogate {
                 span
             };
             for s in 0..n {
-                let u = rng.random::<f64>() * acc;
+                let u = rng.random::<f64>() * total;
                 // first grid index with cdf >= u
                 let mut idx = match cdf.binary_search_by(|v| v.total_cmp(&u)) {
                     Ok(i) => i,
