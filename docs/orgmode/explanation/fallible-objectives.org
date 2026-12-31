@@ -5,7 +5,7 @@
 
 =Objective::eval= and =Gradient::grad= return a value, not a =Result=.
 A potential energy surface that can fail (the engine returns an error, the geometry has a non-finite coordinate, the engine refuses the configuration) can only panic or return a sentinel such as NaN.
-The sentinel loses the reason, and a panic cannot cross a C boundary.
+The sentinel loses the reason, and a panic aborts if it reaches a C boundary.
 Both show up in the optimisers that consume the crate: rgmin (0.6.0, through =eindir-core= with the =capi= feature) wraps a C objective in a closure that returns =(INFINITY, NaN)= when the engine reports failure, and reports "eindir evaluation failed" with no cause.
 
 The fallible path is additive.
@@ -26,10 +26,10 @@ Nothing boxes it, converts it or wraps it, so a function generic over =O: TryDif
 
 Every =Objective<T>= is a =TryObjective<T>= with =Error = core::convert::Infallible=, every =Gradient<T>= is a =TryGradient<T>= with =GradError = Infallible=, and every =DifferentiableObjective<T>= is a =TryDifferentiableObjective<T>=.
 The blanket impls call the infallible methods, so an overridden =eval_batch=, =global_min= or fused =value_and_gradient= is kept.
-A driver written against the =Try*= traits therefore accepts both kinds of objective, and for an infallible one the error branch is statically unreachable: =match e {}= on an =Infallible= needs no arm.
+Drivers bounded by the =Try*= traits accept both objective kinds. For an infallible objective, the error branch stays statically unreachable, so =match e {}= on an =Infallible= needs no arm.
 
 A type that implements =Objective= must not implement =TryObjective= by hand, since the blanket impl already covers it.
-A type that does not implement =Objective= can implement =TryObjective= freely: a downstream crate's own type does not overlap with the blanket impl, and =tests/fallible.rs= checks that from outside the crate.
+Any type without an =Objective= impl implements =TryObjective= freely: a downstream crate's own type stays disjoint from the blanket impl, as =tests/fallible.rs= checks from outside the crate.
 
 ** Names
 
@@ -65,13 +65,13 @@ typedef int32_t (*EindirTryEvalFn)(void *user_data,
                                    char *message_out, uintptr_t message_cap);
 #+end_src
 
-- The callback returns =0= for success and any other value for failure, and writes a NUL-terminated message into the buffer eindir lends it (=EINDIR_TRY_MESSAGE_CAP= bytes, never NULL).
+- The callback returns =0= for success and any other value for failure, and writes a null-terminated message into the buffer eindir lends it (=EINDIR_TRY_MESSAGE_CAP= bytes, never NULL).
   Statuses =1= and =2= mean invalid parameter and internal error, and the others belong to the callback.
-- =eindir_try_objective_eval= and =eindir_try_objective_grad= return the callback's status, copy the message into the caller's buffer (truncated to fit, and NULL is allowed) and also record it for =eindir_last_error()=.
-  The old entry points leave =eindir_last_error()= alone after a callback fails, so there a callback has to call =eindir_set_last_error()= itself.
-- Callback messages are decoded losslessly before surfacing in =CallbackError=, =eindir_last_error()=, and =message_out=: valid UTF-8 sequences stay verbatim except that =\= is doubled to =\\=, and every invalid UTF-8 byte is escaped visibly as =\xhh= in lowercase hexadecimal so the original bytes up to the first NUL remain recoverable.
-  The callback writes its bytes as they are and does not double anything itself.
-  When =message_cap= is too small, the copy in =message_out= is cut before the first UTF-8 sequence, =\xhh= or =\\= that does not fit, so it never ends in half an escape and can stop up to three bytes short of =message_cap - 1=.
+- The =eindir_try_objective_eval= and =eindir_try_objective_grad= functions return the callback's status. Both copy the message into the caller's buffer (truncated to fit; NULL is allowed) and record it for =eindir_last_error()=.
+  After a callback fails, the old entry points leave =eindir_last_error()= untouched, so the callback itself must call =eindir_set_last_error()=.
+- Callback messages are decoded losslessly before surfacing in =CallbackError=, =eindir_last_error()=, and =message_out=: valid UTF-8 sequences stay verbatim except that =\= is doubled to =\\=, and every invalid UTF-8 byte is escaped visibly as =\xhh= in lowercase hexadecimal so the original bytes up to the first null byte remain recoverable.
+  The callback writes raw bytes directly and leaves escaping to the library.
+  When =message_cap= is too small, =message_out= stops before the first UTF-8 sequence, =\xhh=, or =\\= that would overflow, keeping every escape intact even if up to three bytes short of =message_cap - 1=.
   =eindir_last_error()= keeps the whole message.
 - In Rust, =EindirTryObjectiveWrapper= implements the =Try*= traits with =Error = CallbackError { code, message }=, so a failure reaches a generic driver with both fields intact.
   Without a gradient callback =try_grad= fails with "no gradient callback"; the old wrapper returns zeros.
@@ -80,7 +80,7 @@ typedef int32_t (*EindirTryEvalFn)(void *user_data,
 
 * How rgmin should consume it
 
-rgmin on =develop= (version 0.6.0) names =DifferentiableObjective<f64>= 110 times, 89 of them as an =O: DifferentiableObjective<f64> + ?Sized= bound, mostly in =src/session.rs=, =src/hvp.rs=, =src/session/constrained.rs=, =src/accept.rs= and =src/qn.rs=.
+rgmin on =develop= (version 0.6.0) names =DifferentiableObjective<f64>= 110 times, 89 of them as an =O: DifferentiableObjective<f64> + ?Sized= bound, concentrated in =src/session.rs=, =src/hvp.rs=, =src/session/constrained.rs=, =src/accept.rs= and =src/qn.rs=.
 What it calls is small: =obj.eval(x)=, =obj.value_and_gradient(x)=, =obj.bounds()= and =Objective::dim(obj)=.
 =Oracle= adapts a closure, and =rgmin_minimize_eindir= adapts a C handle, turning a failed status into =(f64::INFINITY, NaN)=.
 The public steppers return =Result<Report>= with its own =#[non_exhaustive] Error=.
@@ -90,7 +90,7 @@ The migration, in order:
 1. Depend on =eindir-core = "0.8"=. Nothing else changes, and 0.6.0 code builds as it is.
 2. Change the internal bounds from =DifferentiableObjective<f64>= to =TryDifferentiableObjective<f64>= and the calls to =try_eval=, =try_value_and_gradient=, =domain()= and =dims()=, propagating with =?=.
    Because every =DifferentiableObjective= is a =TryDifferentiableObjective=, there is one implementation, not two.
-3. Add the error as a type parameter of the step result, as an enum that holds the caller's value without converting it:
+3. Add the error as a type parameter of the step result, as an enum that stores the caller's value without converting it:
 
    #+begin_src rust
    #[non_exhaustive]
@@ -113,11 +113,11 @@ The migration, in order:
    #+end_src
 
    The existing =Solver::step= keeps its signature and calls =try_step=, mapping =StepError::Solver(e)= to =e= and matching the =Objective= variant away: with =Infallible= it is =match e {}=.
-   Where a caller wants no wrapper, the nested form =Result<Result<Report, Error>, E>= also moves =E= unchanged, but it cannot be used with =?= on both levels, so the enum is the better default.
+   The nested form =Result<Result<Report, Error>, E>= also moves =E= unchanged without a wrapper. Because =?= unpacks only one level at a time, the enum remains the better default.
 4. Add no bound on =E= (no =std::error::Error=, no =Debug=, no =Send=) beyond what a call needs.
    =StepError<E>= can implement =Display= and =std::error::Error= under =E: Error=.
-5. State on failure: a failed =try_step= leaves =x= and the solver memory (curvature pairs, FIRE velocity, trust radius) as they were before the call, the way a non-finite answer does today.
-   A failure at a trial point of a line search or an =Accept::Energy= halving is the objective's refusal, and the step aborts with it by default.
+5. State on failure: a failed =try_step= leaves =x= and the solver memory (curvature pairs, fast inertial relaxation engine (FIRE) velocity, trust radius) untouched, matching non-finite evaluation handling.
+   A failure at a trial point aborts the line search or =Accept::Energy= halving by default, treating the error as an objective refusal.
    A caller who wants a refused trial to count as a rise can pass a predicate =Fn(&E) -> bool= in =Control=, and rgmin then takes the existing non-finite backtracking branch for those errors only.
 6. For C, add =rgmin_minimize_eindir_try= over =eindir_try_objective_t=.
    Its closure becomes a =TryOracle= or an =EindirTryObjectiveWrapper=, the first =CallbackError= is kept, and the status and message go to rgmin's own =set_last_error=, in place of "eindir evaluation failed".
