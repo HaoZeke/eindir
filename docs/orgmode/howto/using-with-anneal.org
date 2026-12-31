@@ -22,4 +22,4 @@ One fitted drift accelerates every gradient-capable driver.
   + Metropolis correction on the true f).
 - This is how the rank-1 tensor independence driver and the dimension-collapse surrogate in the IISE manuscript achieve their "one fitted object serves multiple slots" property.
 
-See the anneal tutorials (bayesian-pilot-mixer, gle-colored-noise, polish-device-scale, additive independence) for concrete driver-level examples.
+See the anneal tutorials (bayesian-pilot-mixer, gle-colored-noise, polish-device-scale, additive independence) for worked driver-level examples.

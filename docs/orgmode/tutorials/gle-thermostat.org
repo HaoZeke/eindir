@@ -26,9 +26,9 @@ In a crate of your own it needs =cargo add eindir-core ndarray@0.17 rand@0.9=.
 
 - =optimal_sampling_drift(omega0)= returns the drift matrix =A=, square of size =OPTIMAL_SAMPLING_NS + 1= (13).
   It is a fitted reference scaled by =omega0=, so the band that it samples about evenly is =[omega0, 100 omega0]=.
-  Pick =omega0= near the slowest frequency you want to sample, in inverse units of =dt=.
+  Pick =omega0= near the slowest frequency to sample, in inverse units of =dt=.
 - =GleThermostat::canonical(&drift, dt, temperature, kb)= precomputes the propagator =T = exp(-dt A)= and the noise factor =S= for one step.
-  The fourth argument is Boltzmann's constant, not a mass; there is no mass argument because the state holds mass-scaled momenta.
+  The fourth argument is Boltzmann's constant; no mass argument is needed since the state stores mass-scaled momenta.
 - =sample_stationary(&c, dim, kb, &mut rng)= draws a state of shape =(ns + 1, dim)= from the stationary law =N(0, kb c)=.
   Pass the covariance the thermostat was built with, =temperature * I= for =canonical=.
 - =step(&mut state.view_mut(), &mut rng)= applies =s <- T s + S xi= in place.

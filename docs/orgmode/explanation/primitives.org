@@ -19,5 +19,5 @@ Coloured noise via auxiliary momenta + drift matrix.
 The optimal-sampling construction (from the same primitives) gives a drift that flattens efficiency; the user only chooses the band (omega0) and timestep.
 
 * Surrogates
-Cheap stand-ins that can be promoted to first-class citizens (Obj or Move slot) because the true objective is still used for the acceptance decision or the reported answer.
-This is the unification that lets one fitted model serve evaluation, proposal, and (via tempering) cooling.
+Cheap stand-ins that plug directly into the Obj or Move slot, while the true objective handles the acceptance decision and the reported answer.
+That shared trait design lets one fitted model serve evaluation, proposal, and (via tempering) cooling.

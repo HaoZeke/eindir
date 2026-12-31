@@ -82,7 +82,7 @@ The manual is at https://eindir.rgoswami.me/.
 Its sources are the Org files in `docs/orgmode/`, and `pixi run -e docs docbld` builds it into `docs/build/`.
 
 - [llms.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms.txt) indexes the manual, and [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt) has every page in one Markdown file, with the skills.
-  `scripts/llms/build_llms.py` writes both.
+  Both files are generated from the Org manual sources.
 - The contributor guide in the repository root has the build, test and docs commands as CI runs them, and the mistakes that are easy to make with each binding.
 - [skills/](https://github.com/HaoZeke/eindir/tree/main/skills) has task guides for Python, Rust, the C ABI and making a change.
   CI runs their examples.
@@ -111,7 +111,7 @@ MIT
 eindir supplies the Objective trait, Bounds, low-discrepancy generators (Halton, etc.), GLE thermostat matrices, surrogate primitives (AdditiveSurrogate, Chebyshev, ReducedObjective), and an optional `autodiff` feature (`num-dual` forward mode).
 These primitives let anneal and downstream codes stay inside the typed five-component algebra and share one implementation of each slot.
 
-**User entry for optimization:** start with [anneal](https://github.com/HaoZeke/anneal) (`pip install anneal`), the budget-only `global_optimize` API, the notebook `examples/notebooks/01_quickstart.ipynb`, and https://anneal.rgoswami.me — not the eindir trait surface.
+**User entry for optimization:** start with [anneal](https://github.com/HaoZeke/anneal) (`pip install anneal`), the budget-only `global_optimize` API, the notebook `examples/notebooks/01_quickstart.ipynb`, and https://anneal.rgoswami.me (not the eindir trait surface).
 
 Project history: continuous development since **2023-02**.
 Paper reproducibility: [anneal_repro](https://github.com/HaoZeke/anneal_repro), Zenodo [10.5281/zenodo.20672621](https://doi.org/10.5281/zenodo.20672621).

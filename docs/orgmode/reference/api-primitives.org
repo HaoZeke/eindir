@@ -25,7 +25,7 @@ Lists, integer arrays and strided views raise =TypeError=.
   An exception from =fn_= reaches the caller.
 - =PyObjective.grad= raises =ValueError= without =grad_fn=.
 - A =PyObjective= that is used from another thread than the one that made it raises =pyo3_runtime.PanicException=.
-  This is a =BaseException=, so =except Exception= does not catch it.
+  =PanicException= is a =BaseException=, so =except Exception= does not catch it.
 
 * eindir
 
@@ -33,7 +33,7 @@ Lists, integer arrays and strided views raise =TypeError=.
 |----------------------------------------------------------+------------------------------------------------------------------------------------------------------------------|
 | =low_discrepancy_points(low, high, n, skip=1)=           | Halton points in the box, as an array of shape =(n, d)=. It takes any sequence of numbers.                       |
 | =NumLimit(low, high, slack=1e-6, dims=1)=                | A box with =check(pos)=, which raises =OutOfBounds=, =mkpoint()= and =clip(point)=. Pass =dims=.                 |
-| =FPair(pos, val)=                                        | A position and its value. =EvalFunc(f)= sets =val= to =f(pos)=. It is not the class =_core.FPair=.               |
+| =FPair(pos, val)=                                        | A position and its value. =EvalFunc(f)= sets =val= to =f(pos)=. This class is distinct from =_core.FPair=.       |
 | =ObjectiveFunction(limits, global_min=None)=             | An abstract base class. A subclass has =singlepoint=, =multipoint= and =__repr__=, and =calls= counts the calls. |
 | =OutOfBounds(message)=                                   | The =ValueError= that =NumLimit.check= raises.                                                                   |
 | ~styblinski_tang(array, *, axis=-1, xp=None)~            | The Styblinski-Tang function along =axis=, for arrays of any library with the array API.                         |

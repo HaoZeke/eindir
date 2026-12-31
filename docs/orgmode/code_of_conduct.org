@@ -12,7 +12,7 @@ Participation is welcome across backgrounds, identities, experience levels, and 
 
 * Standards
 
-Helpful participation includes reproducible reports, concrete examples, constructive review, and patience with users and maintainers.
+Helpful participation includes reproducible reports, minimal examples, constructive review, and patience with users and maintainers.
 Unacceptable conduct includes harassment, personal attacks, publication of private information, or sustained disruption of technical discussion.
 
 * Enforcement

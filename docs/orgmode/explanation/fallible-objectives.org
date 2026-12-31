@@ -90,7 +90,7 @@ The migration, in order:
 1. Depend on =eindir-core = "0.8"=. Nothing else changes, and 0.6.0 code builds as it is.
 2. Change the internal bounds from =DifferentiableObjective<f64>= to =TryDifferentiableObjective<f64>= and the calls to =try_eval=, =try_value_and_gradient=, =domain()= and =dims()=, propagating with =?=.
    Because every =DifferentiableObjective= is a =TryDifferentiableObjective=, there is one implementation, not two.
-3. Add the error as a type parameter of the step result, as an enum that holds the caller's value without converting it:
+3. Add the error as a type parameter of the step result, as an enum that stores the caller's value without converting it:
 
    #+begin_src rust
    #[non_exhaustive]

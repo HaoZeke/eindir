@@ -18,7 +18,7 @@ eindir Documentation
 
 * Overview
 
-=eindir= ships typed primitives for ND objective functions and bounded sampling.
+=eindir= provides typed primitives for ND objective functions and bounded sampling.
 It provides the =Objective= trait (and Python/C/C++ bindings), low-discrepancy point sets, bounds handling, a GLE coloured-noise thermostat with optimal-sampling drift, and surrogate infrastructure (Additive/Chebyshev/Reduced objectives).
 The Python surface is the familiar legacy API; the Rust =eindir-core= crate (with pyo3 + cbindgen) powers everything and is consumed by =anneal= for the five-component algebra.
 
@@ -115,7 +115,7 @@ The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component alg
 * Background
 
 =eindir= is the primitives layer of the simmAnneal stack.
-The companion package =anneal= consumes the =Objective= trait and ships the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
+The companion package =anneal= consumes the =Objective= trait and defines the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
 
 This crate hosts the core traits and helpers (Objective, low_disc, GLE, surrogates) plus the Python/C/C++ bindings.
-The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives here are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, HMC, polish, device backends, and surrogate proposals without reimplementation.
+The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives in this crate are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, HMC, polish, device backends, and surrogate proposals without reimplementation.
