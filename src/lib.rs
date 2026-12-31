@@ -1,4 +1,5 @@
 #![warn(missing_docs)]
+#![deny(clippy::disallowed_methods)]
 //! eindir-core: typed primitives for ND objective functions.
 //!
 //! This crate ships the typed primitives (FPair, Bounds, Objective trait,
