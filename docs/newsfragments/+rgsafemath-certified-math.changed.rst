@@ -1,1 +1,0 @@
-Route tempered surrogate weights through ``rgsafemath_core::exp_certified`` and compensated ``Sum2`` accumulation in ``AdditiveSurrogate::sample`` and ``ldl_sqrt``, and enforce ``disallowed-methods`` in ``clippy.toml`` against host ``f64`` elementary math.

@@ -6,16 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
-## [0.12.0](https://github.com/HaoZeke/eindir/tree/v0.12.0) - 2026-12-24
+## [0.12.0](https://github.com/HaoZeke/eindir/tree/v0.12.0) - 2026-12-31
+
+### Added
+
+- ``Bounds::try_new`` builds a box and returns a ``non_exhaustive`` ``BoundsError`` for sides of different lengths, an inverted pair, a coordinate that is not a number or a slack that is negative or not a number, where ``Bounds::new`` panics.
+  ``Bounds::new`` now calls it and panics with the message of the error it returns.
+  The Python ``Bounds`` constructor builds the box through ``Bounds::try_new`` and raises ``ValueError``.
+
+### Developer
+
+- ``preflight.py --base`` accepts a prepared release, whose fragments towncrier has moved into ``CHANGELOG.md``.
 
 ### Changed
 
-- The crate depends on ``rgsafemath-core`` 0.12.
-- ``AdditiveSurrogate::fit`` and ``fit_backfit`` return ``Result``.
+- Route tempered surrogate weights through ``rgsafemath_core::exp_certified`` and compensated ``Sum2`` accumulation in ``AdditiveSurrogate::sample`` and ``ldl_sqrt``, and enforce ``disallowed-methods`` in ``clippy.toml`` against host ``f64`` elementary math.
+- The crate depends on ``rgsafemath-core`` 0.25.
+  ``AdditiveSurrogate::fit`` and ``fit_backfit`` return ``Result``.
   Each coordinate factors its normal equations with ``rgsafemath_core::SpdFactor``.
   The private factor replaced a small or undefined pivot by the ridge, so a pilot point or a value that is not finite gave coefficients that are not finite.
   The new ``Error::NormalEquations`` names the coordinate.
   Equal columns, and a coordinate that is constant, still have a factor.
+- ``Bounds::new`` panics when a coordinate of ``low`` or ``high`` is not a number.
+  Only that rejection is new.
+  On main, ``assert!(slack >= T::zero())`` already panics for a NaN slack.
+  A box with a NaN side contains no point.
+- ``dlpk`` is an optional dependency that the ``capi`` feature turns on.
+  Only the C ABI uses it, so a build without ``capi`` no longer compiles it.
+
+### Fixed
+
+- ``low_discrepancy_points`` and ``shifted_low_discrepancy_points`` raise ``ValueError`` when a bound is not a number.
+
 
 ## [0.11.0](https://github.com/HaoZeke/eindir/tree/v0.11.0) - 2026-12-24
 
