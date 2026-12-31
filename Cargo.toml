@@ -15,15 +15,15 @@ crate-type = ["lib", "cdylib", "staticlib"]
 
 [features]
 default = []
-capi = []
-py-objective = ["dep:pyo3", "dep:numpy", "dlpk/pyo3"]
+capi = ["dep:dlpk"]
+py-objective = ["dep:pyo3", "dep:numpy"]
 python = ["py-objective"]
 autodiff = ["dep:num-dual", "dep:nalgebra"]
 
 [dependencies]
 thiserror = "2"
 ndarray   = "0.17"
-dlpk      = { version = "0.4.1", features = ["ndarray", "half"] }
+dlpk      = { version = "0.4.1", features = ["ndarray", "half"], optional = true }
 pyo3      = { version = "0.29", features = ["extension-module", "abi3-py310"], optional = true }
 numpy     = { version = "0.29", optional = true }
 num-traits  = "0.2"
@@ -32,7 +32,7 @@ nalgebra    = { version = "0.34", optional = true }
 rand        = "0.9"
 rand_distr  = "0.5"
 rayon       = "1.10"
-rgsafemath-core = "0.12"
+rgsafemath-core = "0.25"
 
 [dev-dependencies]
 criterion = { version = "0.6", features = ["html_reports"] }
@@ -74,3 +74,6 @@ features = ["gradient", "batch", "try_callbacks", "device_tensors"]
 [profile.dist]
 inherits = "release"
 lto      = "thin"
+
+[lints.clippy]
+disallowed_methods = "allow"

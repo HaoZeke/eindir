@@ -1,4 +1,5 @@
 #![warn(missing_docs)]
+#![deny(clippy::disallowed_methods)]
 //! eindir-core: typed primitives for ND objective functions.
 //!
 //! This crate ships the typed primitives (FPair, Bounds, Objective trait,
@@ -54,7 +55,7 @@ pub use additive::AdditiveSurrogate;
 pub use autodiff::{
     DirectionalDerivative, Dual64, DualField, DualNum, ForwardAd, directional_derivative,
 };
-pub use bounds::Bounds;
+pub use bounds::{Bounds, BoundsError};
 pub use error::Error;
 pub use fallible::{
     NanOnError, PanicOnError, TryDifferentiableObjective, TryFiniteDiffGradient, TryGradient,

@@ -148,7 +148,8 @@ Rust (see `skills/eindir-rust/`):
 - `FiniteDiffGradient` uses central differences with `h = 1e-5`, 2·dim evaluations per gradient.
 - On a type that implements both `Objective` and `Gradient`, `x.dim()` is ambiguous (E0034), so write `Objective::dim(&x)`.
 - `DifferentiableObjective` has no blanket impl, so add an empty `impl DifferentiableObjective<f64> for T {}`.
-- `Bounds::new` panics on lengths that differ, on a negative slack and on `low > high`.
+- `Bounds::new` panics on lengths that differ, on a slack that is negative or not a number, on a coordinate that is not a number, and on `low > high`.
+  `Bounds::try_new` returns `BoundsError` for the same inputs.
   `mkpoint` panics on a bound that is not finite, and `try_mkpoint` returns `Error::OutOfBounds` for it.
 - Do not implement `TryObjective` or `TryGradient` by hand for a type that implements `Objective` or `Gradient`: the blanket impls already cover it, and a second impl is E0119.
  Their methods are `dims`, `domain` and `grad_dims`, so that `x.dim()` stays unambiguous, and the gradient's error is `GradError`, so that `O::Error` is unambiguous under `TryDifferentiableObjective`.

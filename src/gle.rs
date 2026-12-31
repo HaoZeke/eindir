@@ -23,6 +23,7 @@
 use ndarray::{Array2, ArrayViewMut2};
 use rand::Rng;
 use rand_distr::StandardNormal;
+use rgsafemath_core::Sum2;
 
 /// Matrix exponential by Taylor series with scaling and squaring.
 ///
@@ -63,20 +64,23 @@ pub fn ldl_sqrt(m: &Array2<f64>) -> Array2<f64> {
     for i in 0..n {
         l[[i, i]] = 1.0;
         for j in 0..i {
-            let mut v = m[[i, j]];
+            let mut v = Sum2::new();
+            v.add(m[[i, j]]);
             for k in 0..j {
-                v -= l[[i, k]] * l[[j, k]] * d[k];
+                v.add(-(l[[i, k]] * l[[j, k]] * d[k]));
             }
+            let mut val = v.value();
             if d[j] != 0.0 {
-                v /= d[j];
+                val /= d[j];
             }
-            l[[i, j]] = v;
+            l[[i, j]] = val;
         }
-        let mut dii = m[[i, i]];
+        let mut dii = Sum2::new();
+        dii.add(m[[i, i]]);
         for k in 0..i {
-            dii -= l[[i, k]] * l[[i, k]] * d[k];
+            dii.add(-(l[[i, k]] * l[[i, k]] * d[k]));
         }
-        d[i] = dii;
+        d[i] = dii.value();
     }
     // S = L D^{1/2}: column j is scaled by sqrt(d[j]) (zeroing negative pivots).
     let sqrt_d: Vec<f64> = d
@@ -211,6 +215,7 @@ pub fn optimal_sampling_drift(omega0: f64) -> Array2<f64> {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)]
 mod tests {
     use super::*;
     use ndarray::Array1;

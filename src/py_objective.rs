@@ -75,9 +75,9 @@ impl PyBounds {
         validate_bounds_inputs(low_slice, high_slice, slack)?;
         let low = Array1::from_vec(low_slice.to_vec());
         let high = Array1::from_vec(high_slice.to_vec());
-        Ok(Self {
-            inner: Bounds::new(low, high, slack),
-        })
+        let inner = Bounds::try_new(low, high, slack)
+            .map_err(|err| PyValueError::new_err(err.to_string()))?;
+        Ok(Self { inner })
     }
 
     #[getter]
@@ -275,6 +275,19 @@ impl Gradient<f64> for PyObjective {
 
 impl DifferentiableObjective<f64> for PyObjective {}
 
+// `try_new` allows an empty box. A point set needs a dimension. Shape,
+// NaN and ordering faults use the same `BoundsError` text as `Bounds`.
+fn bounds_for_points(low: Vec<f64>, high: Vec<f64>) -> PyResult<Bounds<f64>> {
+    let bounds = Bounds::try_new(Array1::from_vec(low), Array1::from_vec(high), 0.0)
+        .map_err(|err| PyValueError::new_err(err.to_string()))?;
+    if bounds.dims == 0 {
+        return Err(PyValueError::new_err(
+            "bounds must have at least one dimension",
+        ));
+    }
+    Ok(bounds)
+}
+
 /// Low-discrepancy points scaled to the supplied box bounds.
 #[pyfunction]
 #[pyo3(signature = (low, high, n, skip = 1))]
@@ -287,7 +300,7 @@ pub fn low_discrepancy_points(
     let low = low.as_slice()?.to_vec();
     let high = high.as_slice()?.to_vec();
     validate_bounds_inputs(&low, &high, 0.0)?;
-    let bounds = Bounds::new(Array1::from_vec(low), Array1::from_vec(high), 0.0);
+    let bounds = bounds_for_points(low, high)?;
     let points = crate::pointset::low_discrepancy_points(&bounds, n, skip);
     Ok(points.outer_iter().map(|row| row.to_vec()).collect())
 }
@@ -305,7 +318,7 @@ pub fn shifted_low_discrepancy_points(
     let low = low.as_slice()?.to_vec();
     let high = high.as_slice()?.to_vec();
     validate_bounds_inputs(&low, &high, 0.0)?;
-    let bounds = Bounds::new(Array1::from_vec(low), Array1::from_vec(high), 0.0);
+    let bounds = bounds_for_points(low, high)?;
     let points = crate::pointset::shifted_low_discrepancy_points(&bounds, n, skip, seed);
     Ok(points.outer_iter().map(|row| row.to_vec()).collect())
 }
