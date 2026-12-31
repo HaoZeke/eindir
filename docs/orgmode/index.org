@@ -1,4 +1,4 @@
-#+TITLE: eindir
+#+TITLE: Primitives for numerical optimization (eindir)
 #+AUTHOR: eindir developers
 #+DATE: 2026
 #+OPTIONS: toc:nil todo:nil num:nil author:nil title:nil ^:nil
@@ -18,21 +18,21 @@ eindir Documentation
 
 * Overview
 
-=eindir= ships typed primitives for ND objective functions and bounded sampling.
-It provides the =Objective= trait (and Python/C/C++ bindings), low-discrepancy point sets, bounds handling, a GLE coloured-noise thermostat with optimal-sampling drift, and surrogate infrastructure (Additive/Chebyshev/Reduced objectives).
+=eindir= provides typed primitives for ND objective functions and bounded sampling.
+It provides the =Objective= trait (and Python/C/C++ bindings), low-discrepancy point sets, bounds handling, a generalized Langevin equation (GLE) coloured-noise thermostat with optimal-sampling drift, and surrogate infrastructure (Additive/Chebyshev/Reduced objectives).
 The Python surface is the familiar legacy API; the Rust =eindir-core= crate (with pyo3 + cbindgen) powers everything and is consumed by =anneal= for the five-component algebra.
 
-Every primitive is designed for reuse: the same =Objective= and low-discrepancy facilities feed GLE, surrogates, QMC polish, and the anneal drivers without duplication.
+Every primitive is designed for reuse: the same =Objective= and low-discrepancy facilities feed GLE, surrogates, quasi-Monte Carlo (QMC) polish, and the anneal drivers without duplication.
 Use =eindir= directly when the task is to define an objective, generate bounded point sets, expose gradients across language boundaries, or build proposal machinery that should remain independent of a particular optimiser.
 
-* Key Features
+* Key features
 
 - *Objective trait + bindings* :: ND f: R^D -> R with bounds, gradients (optional), and Python (pyo3 + array-api), C, C++ surfaces.
 Builtin test objectives (Rastrigin, Rosenbrock, Styblinski-Tang, Ackley).
 - *Low-discrepancy & halton* :: Bounded QMC point sets (Halton-based) for initialisation, pilots, polish, and surrogates.
-The same deterministic sequence can seed starts, fit surrogates, or feed an optimiser, so benchmark campaigns do not mix sampling changes with algorithm changes.
+The same deterministic sequence can seed starts, fit surrogates, or feed an optimiser, keeping sampling changes separate from algorithm changes across benchmark campaigns.
 - *GLE thermostat* :: Coloured-noise generalised Langevin (Ceriotti-Bussi-Parrinello) with optimal-sampling drift matrix.
-BAB integrator, stationary reseed, exact small-matrix exp + LDL^T sqrt.
+Velocity-Verlet splitting (=BAB= integrator), stationary reseed, exact small-matrix exp, and =LDL^T= sqrt.
 The drift and covariance machinery provide reusable coloured-noise moves for objectives whose curvature spans separated time scales.
 - *Surrogates* :: Additive (rank-1 separable Chebyshev) and total-degree Chebyshev surrogates, ReducedObjective (active subspace + surrogate).
 These give downstream optimisers cheap structure without replacing the authoritative objective.
@@ -42,9 +42,9 @@ A point in device memory reaches a C callback or a tvm-ffi function as it is, wi
 - *Reuse with anneal* :: The same primitives power the typed SA algebra, Bayesian pilot/mixer, GLE-Langevin driver, QMC polish, device/ensemble backends, and surrogate independence proposals.
 
 See the [[file:architecture.org][architecture]] page for the crate layout and the [[file:explanation/primitives.org][primitives]] explanation for the trait design.
-The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component algebra.
+The Institute of Industrial and Systems Engineers (IISE) manuscript (HaoZeke/anneal) shows how these feed the five-component algebra.
 
-* What to Read First
+* What to read first
 
 - [[file:quickstart.org][Quickstart]] shows the smallest objective and bounded sampling workflow.
 - [[file:howto/using-with-anneal.org][Using with anneal]] explains the division between primitives and search drivers.
@@ -115,7 +115,7 @@ The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component alg
 * Background
 
 =eindir= is the primitives layer of the simmAnneal stack.
-The companion package =anneal= consumes the =Objective= trait and ships the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
+The companion package =anneal= consumes the =Objective= trait and defines the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
 
 This crate hosts the core traits and helpers (Objective, low_disc, GLE, surrogates) plus the Python/C/C++ bindings.
-The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives here are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, HMC, polish, device backends, and surrogate proposals without reimplementation.
+The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives in this crate are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, Hamiltonian Monte Carlo (HMC), polish, device backends, and surrogate proposals without reimplementation.
