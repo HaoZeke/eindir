@@ -69,12 +69,7 @@ pub fn compensated_delta(f_new: f64, f_cur: f64) -> f64 {
     if !f_new.is_finite() || !f_cur.is_finite() {
         return f_new - f_cur;
     }
-    // Knuth two-sum of f_new + (-f_cur).
-    let a = f_new;
-    let b = -f_cur;
-    let s = a + b;
-    let bb = s - a;
-    let err = (a - (s - bb)) + (b - bb);
+    let (s, err) = rgsafemath_core::two_sum(f_new, -f_cur);
     let out = s + err;
     if out.is_finite() { out } else { f_new - f_cur }
 }
@@ -123,5 +118,37 @@ mod tests {
         let s2 = isotropic_proposal_scale(&box_geometry(&b2), 0.25);
         let s8 = isotropic_proposal_scale(&box_geometry(&b8), 0.25);
         assert!(s8 < s2);
+    }
+
+    #[test]
+    fn compensated_delta_matches_reference_bits() {
+        // Bits of f_new, f_cur and the result of the earlier implementation.
+        let rows: [[u64; 3]; 20] = [
+            [0x0000000000000000, 0x0000000000000000, 0x0000000000000000],
+            [0x0000000000000000, 0x8000000000000000, 0x0000000000000000],
+            [0x8000000000000000, 0x0000000000000000, 0x0000000000000000],
+            [0x8000000000000000, 0x8000000000000000, 0x0000000000000000],
+            [0x0000000000000001, 0x0000000000000000, 0x0000000000000001],
+            [0x8000000000000001, 0x0000000000000001, 0x8000000000000002],
+            [0x000fffffffffffff, 0x0010000000000000, 0x8000000000000001],
+            [0x000fffffffffffff, 0x811fffffffffffff, 0x01200007ffffffff],
+            [0x7ca8000000000000, 0x7fefffffffffffff, 0xffeffffffffffffe],
+            [0x7feffffffffffffe, 0x7fefffffffffffff, 0xfca0000000000000],
+            [0x7fefffffffffffff, 0x3ff0000000000000, 0x7fefffffffffffff],
+            [0x7fefffffffffffff, 0xffefffffffffffff, 0x7ff0000000000000],
+            [0xffefffffffffffff, 0x7fefffffffffffff, 0xfff0000000000000],
+            [0x7ff0000000000000, 0x3ff0000000000000, 0x7ff0000000000000],
+            [0x0000000000000000, 0xfff0000000000000, 0x7ff0000000000000],
+            [0x3ff0000000000001, 0x3ff0000000000000, 0x3cb0000000000000],
+            [0x3ff0000000000000, 0x4340000000000001, 0xc340000000000000],
+            [0xbff0000000000000, 0x4340000000000001, 0xc340000000000002],
+            [0xbfb999999999999a, 0x3fc999999999999a, 0xbfd3333333333334],
+            [0x16687e92154ef7ac, 0xab2bff2ee48e0530, 0x2b2bff2ee48e0530],
+        ];
+        for [new, cur, expected] in rows {
+            let got = compensated_delta(f64::from_bits(new), f64::from_bits(cur));
+            assert_eq!(got.to_bits(), expected, "{new:016x} {cur:016x}");
+        }
+        assert!(compensated_delta(f64::NAN, 1.0).is_nan());
     }
 }
