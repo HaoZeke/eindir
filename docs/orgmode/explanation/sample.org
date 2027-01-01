@@ -6,7 +6,7 @@
 
 =eindir-sample= is the sampling crate in this workspace.
 Its version is independent of =eindir-core=.
-The first release is 0.1.0.
+The current release is 0.1.1.
 =eindir-core= depends on that version and does not reimplement the propagator.
 
 The crate publishes the whitened kernels, metrics and constraints, one windowed warmup, the colored-noise plan, transforms, and the diagnostics.
@@ -26,5 +26,5 @@ The thermostat constructor still uses 20 Taylor terms and 10 squarings.
 That fixed count is wrong once the 1-norm of =-dt A= passes several thousand.
 =eindir_sample::gle::GlePropagator::from_drift= scales the exponential until the 1-norm is at most one half, and the in-place update uses that form.
 
-Publish =eindir-sample= 0.1.0 before =eindir-core=.
+Publish =eindir-sample= 0.1.1 before =eindir-core=.
 The upload notes stay outside the crate.

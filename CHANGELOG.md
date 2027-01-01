@@ -6,6 +6,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 <!-- towncrier release notes start -->
 
+## [0.12.1](https://github.com/HaoZeke/eindir/tree/v0.12.1) - 2027-01-01
+
+### Added
+
+- Add the sampler crate ``eindir-sample`` 0.1.0.
+  The crate contains the whitened kernels, metrics, constraints, warmup, colored noise, transforms, and diagnostics.
+  eindir, rgflux, and anneal share that crate.
+  ``MetricRun`` owns the metric, the constraint, the bound tangent, and the previous kick.
+  A later step on a rank-one constraint does three metric products and matches ``baoab_on_metric``.
+
+### Developer
+
+- The ``publish.yml`` workflow uploads ``eindir-sample`` and ``eindir-core`` to crates.io through the shared ``publish-crates`` action.
+  A manual run from a branch uploads ``eindir-sample`` alone.
+  Both crates use trusted publishing, and a version that crates.io already has is skipped.
+  ``release.yml`` no longer uploads ``eindir-core`` with a stored crates.io token.
+- ``compensated_delta`` now calls ``rgsafemath_core::two_sum``.
+
+### Changed
+
+- ``eindir-core`` and ``eindir-sample`` 0.1.1 depend on ``rgsafemath-core`` 0.27.1.
+  No public function or type changes.
+- ``eindir_core::gle`` now calls ``eindir-sample`` and keeps its public signatures.
+  ``GleThermostat`` keeps the same exponential, noise factor and normal draws.
+  Its matrix products are summed in loops, so results can differ in the last bits.
+  The invalid inputs below returned a value before and now panic.
+  ``GleThermostat::new`` and ``canonical`` panic when ``dt``, ``kb``, a drift entry or a covariance entry is not finite.
+  A temperature that is not finite counts as such an entry.
+  ``sample_stationary`` panics when ``kb`` is not finite or the covariance has more columns than rows.
+  ``optimal_sampling_drift`` panics when ``omega0`` is infinite.
+  ``matrix_exp`` and ``ldl_sqrt`` panic on a 0 by 0 matrix.
+  ``ldl_sqrt`` also panics on a matrix with more columns than rows.
+  ``matrix_exp`` panics with more than ``i32::MAX`` squarings.
+
+
 ## [0.12.0](https://github.com/HaoZeke/eindir/tree/v0.12.0) - 2026-12-31
 
 ### Added

@@ -8,7 +8,7 @@
 A set of "particles" or components mainly focused on working with functions in ND.
 
 The Rust crate `eindir-core` has the primitives: objectives over box bounds, Halton point sets, gradients, a coloured-noise thermostat for the generalized Langevin equation (GLE) and Chebyshev surrogates.
-The workspace member `eindir-sample` (0.1.0) publishes the colored-noise propagator and the whitened kernels. `eindir-core` depends on it and keeps the previous signatures. Publish `eindir-sample` first.
+The workspace member `eindir-sample` (0.1.1) publishes the colored-noise propagator and the whitened kernels. `eindir-core` depends on it and keeps the previous signatures. Publish `eindir-sample` first.
 The Python package `eindir` covers the bounds, the objectives and the point sets, and a C library with a C++ header lets native codes pass objectives through the same interface.
 
 ## Quick start

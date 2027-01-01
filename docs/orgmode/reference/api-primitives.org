@@ -4,7 +4,7 @@
 The Python package has two layers: =eindir._core=, the extension that is compiled from =eindir-core=, and =eindir=, which is pure Python.
 It covers much less than the Rust crate.
 
-* Extension module =eindir._core=
+* eindir._core
 
 | Name                                                           | What it is                                                                                                         |
 |----------------------------------------------------------------+--------------------------------------------------------------------------------------------------------------------|
@@ -27,7 +27,7 @@ Lists, integer arrays and strided views raise =TypeError=.
 - A =PyObjective= that is used from another thread than the one that made it raises =pyo3_runtime.PanicException=.
   =PanicException= inherits from =BaseException=, bypassing =except Exception=.
 
-* Top-level =eindir= module
+* eindir
 
 | Name                                                     | What it is                                                                                                       |
 |----------------------------------------------------------+------------------------------------------------------------------------------------------------------------------|

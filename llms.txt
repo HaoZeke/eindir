@@ -29,24 +29,24 @@ The four skills under `skills/` give worked examples of common tasks, with scrip
 ## Explanation
 
 - [Architecture](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/architecture.org): Describes the repository layout, the three crate types (rlib, cdylib, staticlib) and how the Python, C and C++ bindings are produced.
-- [The Primitives (traits & design)](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/primitives.org): The design of the Objective, low-discrepancy, GLE and surrogate primitives and how they feed one another.
+- [Primitives, traits, and design](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/primitives.org): The design of the Objective, low-discrepancy, GLE and surrogate primitives and how they feed one another.
 - [Fallible objectives](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/fallible-objectives.org): The TryObjective, TryGradient and TryDifferentiableObjective traits with a caller-chosen error type, their blanket impls for infallible objectives, the adapters, the C status-and-message callbacks, and how rgmin should return the error unchanged.
 - [GLE Mechanics](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/gle.org): What the GLE thermostat stores and computes, why the covariance fixes correctness while the drift sets the speed, and how anneal drives it.
 - [Sampler kernels](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/sample.org): Whitened HMC, NUTS, Langevin, metrics, constraints, warmup, colored noise, transforms and diagnostics in eindir-sample, plus the colored-noise signatures eindir-core still exports.
-- [Surrogate Mechanics](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/surrogates.org): The additive surrogate as a rank-1 functional tensor train, its O(d) independence sampling and the Metropolis correction on the true objective.
+- [Surrogate mechanics](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/surrogates.org): The additive surrogate as a rank-1 functional tensor train, its O(d) independence sampling and the Metropolis correction on the true objective.
 
 ## Reference
 
 - [Specification](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/spec.org): One sentence on the primitives the crate exposes.
-- [Rust API Reference](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/rust-api.org): The entry page of the Rust API reference that Sphinx generates from the doc comments of the crate.
+- [Rust API reference](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/rust-api.org): The entry page of the Rust API reference that Sphinx generates from the doc comments of the crate.
 - [Glossary](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/glossary.org): One-line definitions of Objective, low_discrepancy_points, GLE, AdditiveSurrogate, ReducedObjective and optimal_sampling_drift.
-- [API Primitives (Python)](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/api-primitives.org): Every name in `eindir` and `eindir._core` with its parameters, the argument types and exceptions, and what only the Rust crate has.
+- [Python API primitives](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/api-primitives.org): Every name in `eindir` and `eindir._core` with its parameters, the argument types and exceptions, and what only the Rust crate has.
 - [Bindings](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindings.org): Describes how the Python wheel, the C library with its header and pkg-config file, and the C++ helper headers are built, with Meson and CMake snippets for consumers, and how an objective takes points in device memory from C, C++ and Python.
 - [Contributing](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/contributing.org): Setup, commit types, towncrier fragments, the single version source in Cargo.toml and how to bump it, style and tests.
 
 ## Development
 
-- [Best Practices](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/dev/best_practices.org): Use one Objective for every driver, prefer low-discrepancy starts, reuse a fitted GLE drift, use surrogates as objectives or proposals, and keep arrays in one array namespace.
+- [Best practices](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/dev/best_practices.org): Use one Objective for every driver, prefer low-discrepancy starts, reuse a fitted GLE drift, use surrogates as objectives or proposals, and keep arrays in one array namespace.
 
 ## Skills
 
@@ -58,5 +58,5 @@ The four skills under `skills/` give worked examples of common tasks, with scrip
 ## Optional
 
 - [Changelog](https://raw.githubusercontent.com/HaoZeke/eindir/main/CHANGELOG.md): Release notes, newest first.
-- [Code of Conduct](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/code_of_conduct.org): The Contributor Covenant 2.1, as adopted by the project.
+- [Code of conduct](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/code_of_conduct.org): The Contributor Covenant 2.1, as adopted by the project.
 - [llms-full.txt](https://raw.githubusercontent.com/HaoZeke/eindir/main/llms-full.txt): The whole manual and the skills as one Markdown file.

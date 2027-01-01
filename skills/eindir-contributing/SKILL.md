@@ -2,7 +2,7 @@
 name: eindir-contributing
 description: Prepare a change to eindir for review. Covers which files to edit for code, the C ABI, the manual and the version, the commit types cog accepts, towncrier fragments, the Org to Sphinx docs build, regenerating llms.txt, and bumping the version from Cargo.toml. Use before committing to eindir, when the lint, version-drift or skills CI jobs fail, or when preparing a release.
 license: See LICENSE in the eindir repository
-compatibility: The preflight script needs Python 3.11 or newer and git. Its version check also needs cogapp importable from the same Python and cargo 1.89 or newer, and is skipped otherwise. The docs build needs pixi, and network access the first time, when Emacs fetches the ox-rst package.
+compatibility: Needs Python 3.11 or newer and git for preflight. Version checks need cogapp and cargo 1.89 or newer. Docs builds need pixi and initial network access for Emacs ox-rst.
 ---
 
 # Contributing to eindir
@@ -65,11 +65,8 @@ A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the 
 `tools/check_org_examples.py` runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
 Run it from the repository root with a Python that has eindir and `apache-tvm-ffi`.
 
-After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
-
-```bash
-python3 scripts/llms/build_llms.py
-```
+Regenerate `llms.txt` and `llms-full.txt` after any change to the Org files or a skill.
+Then run `scripts/preflight.py`, which prints the generator command if either file is stale.
 
 ## Version
 
@@ -85,7 +82,7 @@ tools/check-version-drift.sh
 ```
 
 - Call cogapp as `python3 -m cogapp`, as the scripts do: `cog` on PATH may be cocogitto.
-- Do not edit between `[[[cog` and `[[[end]]]` by hand.
+- Leave the generated lines between `[[[cog` and `[[[end]]]` to `tools/sync-version.sh`.
 - After `sync-version.sh` alone, the drift check still fails with `Cargo.lock is out of date; run cargo update --workspace`.
 - With cargo older than 1.85 it prints that same message although the lock file is fine.
   The real error, a few lines above, is "feature `edition2024` is required".
