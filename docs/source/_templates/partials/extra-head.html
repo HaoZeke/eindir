@@ -1,5 +1,7 @@
+<meta name="color-scheme" content="light dark">
 <script defer src="https://antics-api.turtletech.us/antics.js" data-token="b8398350bb3b46588d8d66a95687d665" data-errors="true"></script>
 <script defer src="https://snapper.turtletech.us/sembr.js" data-sembr-engine="wasm"></script>
+<script defer src="{{ pathto('_static/js/webmcp.js', 1) }}"></script>
 {%- if pagename in ("genindex", "py-modindex", "search", "rust-items") %}
   {% include "components/meta-opengraph.html" %}
 {%- endif %}
