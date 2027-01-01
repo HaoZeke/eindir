@@ -22,21 +22,21 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/index
 
 ### Overview
 
-`eindir` ships typed primitives for ND objective functions and bounded sampling.
-It provides the `Objective` trait (and Python/C/C++ bindings), low-discrepancy point sets, bounds handling, a GLE coloured-noise thermostat with optimal-sampling drift, and surrogate infrastructure (Additive/Chebyshev/Reduced objectives).
+`eindir` provides typed primitives for ND objective functions and bounded sampling.
+It provides the `Objective` trait (and Python/C/C++ bindings), low-discrepancy point sets, bounds handling, a generalized Langevin equation (GLE) coloured-noise thermostat with optimal-sampling drift, and surrogate infrastructure (Additive/Chebyshev/Reduced objectives).
 The Python surface is the familiar legacy API; the Rust `eindir-core` crate (with pyo3 + cbindgen) powers everything and is consumed by `anneal` for the five-component algebra.
 
-Every primitive is designed for reuse: the same `Objective` and low-discrepancy facilities feed GLE, surrogates, QMC polish, and the anneal drivers without duplication.
+Every primitive is designed for reuse: the same `Objective` and low-discrepancy facilities feed GLE, surrogates, quasi-Monte Carlo (QMC) polish, and the anneal drivers without duplication.
 Use `eindir` directly when the task is to define an objective, generate bounded point sets, expose gradients across language boundaries, or build proposal machinery that should remain independent of a particular optimiser.
 
-### Key Features
+### Key features
 
 - **Objective trait + bindings**: ND f: R^D -> R with bounds, gradients (optional), and Python (pyo3 + array-api), C, C++ surfaces.
 Builtin test objectives (Rastrigin, Rosenbrock, Styblinski-Tang, Ackley).
 - **Low-discrepancy & halton**: Bounded QMC point sets (Halton-based) for initialisation, pilots, polish, and surrogates.
-The same deterministic sequence can seed starts, fit surrogates, or feed an optimiser, so benchmark campaigns do not mix sampling changes with algorithm changes.
+The same deterministic sequence can seed starts, fit surrogates, or feed an optimiser, keeping sampling changes separate from algorithm changes across benchmark campaigns.
 - **GLE thermostat**: Coloured-noise generalised Langevin (Ceriotti-Bussi-Parrinello) with optimal-sampling drift matrix.
-BAB integrator, stationary reseed, exact small-matrix exp + LDL^T sqrt.
+Velocity-Verlet splitting (`BAB` integrator), stationary reseed, exact small-matrix exp, and `LDL^T` sqrt.
 The drift and covariance machinery provide reusable coloured-noise moves for objectives whose curvature spans separated time scales.
 - **Surrogates**: Additive (rank-1 separable Chebyshev) and total-degree Chebyshev surrogates, ReducedObjective (active subspace + surrogate).
 These give downstream optimisers cheap structure without replacing the authoritative objective.
@@ -46,9 +46,9 @@ A point in device memory reaches a C callback or a tvm-ffi function as it is, wi
 - **Reuse with anneal**: The same primitives power the typed SA algebra, Bayesian pilot/mixer, GLE-Langevin driver, QMC polish, device/ensemble backends, and surrogate independence proposals.
 
 See the [architecture](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/architecture.org) page for the crate layout and the [primitives](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/primitives.org) explanation for the trait design.
-The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component algebra.
+The Institute of Industrial and Systems Engineers (IISE) manuscript (HaoZeke/anneal) shows how these feed the five-component algebra.
 
-### What to Read First
+### What to read first
 
 - [Quickstart](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/quickstart.org) shows the smallest objective and bounded sampling workflow.
 - [Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) explains the division between primitives and search drivers.
@@ -59,10 +59,10 @@ The IISE manuscript (HaoZeke/anneal) shows how these feed the five-component alg
 ### Background
 
 `eindir` is the primitives layer of the simmAnneal stack.
-The companion package `anneal` consumes the `Objective` trait and ships the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
+The companion package `anneal` consumes the `Objective` trait and defines the typed component algebra for simulated annealing (Obj/Cool/Neigh/Move/Accept + L1-L4 laws).
 
 This crate hosts the core traits and helpers (Objective, low_disc, GLE, surrogates) plus the Python/C/C++ bindings.
-The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives here are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, HMC, polish, device backends, and surrogate proposals without reimplementation.
+The IISE manuscript at HaoZeke/anneal defines the algebra that sits on top; the primitives in this crate are deliberately reusable so the same low-discrepancy design, GLE drift, or surrogate can serve classical SA, Hamiltonian Monte Carlo (HMC), polish, device backends, and surrogate proposals without reimplementation.
 
 ## Quickstart
 
@@ -350,7 +350,7 @@ assert np.array_equal(more, starts[8:])
 ```
 
 `eindir._core.shifted_low_discrepancy_points(low, high, n, skip=1, seed=0)` adds a random shift modulo 1 to every point before scaling, with the shift drawn from `seed`.
-It returns a list of rows, not an array.
+It returns a Python list of rows.
 
 ```python
 import numpy as np
@@ -427,9 +427,9 @@ The Python and Rust functions give the same points for the same arguments.
 ### Choosing the arguments
 
 - Use `skip` to continue a sequence across calls, for example to add points to a pilot design without repeating any.
-- Use the shifted version when you need several independent designs of the same size, such as one per replica, or an error estimate across shifts.
+- Use the shifted version when you need multiple independent designs of the same size, such as one per replica, or an error estimate across shifts.
 - Use the anchored version when the optimum may sit on the boundary; a plain Halton design never hits a corner after point 0.
-- In many dimensions, axes built on large primes can line up in pairs for small `n`.
+- In many dimensions, coordinates built on large primes can line up in pairs for small `n`.
 
 ## GLE thermostat
 
@@ -491,9 +491,9 @@ In a crate of your own it needs `cargo add eindir-core ndarray@0.17 rand@0.9`.
 
 - `optimal_sampling_drift(omega0)` returns the drift matrix `A`, square of size `OPTIMAL_SAMPLING_NS + 1` (13).
   It is a fitted reference scaled by `omega0`, so the band that it samples about evenly is `[omega0, 100 omega0]`.
-  Pick `omega0` near the slowest frequency you want to sample, in inverse units of `dt`.
+  Pick `omega0` near the slowest frequency to sample, in inverse units of `dt`.
 - `GleThermostat::canonical(&drift, dt, temperature, kb)` precomputes the propagator `T = exp(-dt A)` and the noise factor `S` for one step.
-  The fourth argument is Boltzmann's constant, not a mass; there is no mass argument because the state holds mass-scaled momenta.
+  The fourth argument is Boltzmann's constant; no mass argument is needed since the state stores mass-scaled momenta.
 - `sample_stationary(&c, dim, kb, &mut rng)` draws a state of shape `(ns + 1, dim)` from the stationary law `N(0, kb c)`.
   Pass the covariance the thermostat was built with, `temperature * I` for `canonical`.
 - `step(&mut state.view_mut(), &mut rng)` applies `s <- T s + S xi` in place.
@@ -501,7 +501,7 @@ In a crate of your own it needs `cargo add eindir-core ndarray@0.17 rand@0.9`.
 
 ### In an integrator
 
-The thermostat only updates momenta, and each call to `step` advances them by the `dt` it was built with, so call it once per timestep.
+The thermostat updates momenta alone. Each `step` call advances them by the configured `dt`, so call it once per timestep.
 The GLE driver of anneal calls it after the force kick that ends the step.
 [Using with anneal](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/using-with-anneal.org) says where it plugs in.
 
@@ -624,7 +624,7 @@ All `eindir` primitives are designed to be dropped straight into the five typed 
 
 ### Objective slot
 
-Any class implementing the `Objective` protocol (or a wrapped Python callable via `PyObjective`) can be used as the `Obj` for Boltzmann, Fast, Gsa, Bayesian mixer, GLE-Langevin, additive independence, QMC polish, HMC, PT, etc.
+Any class implementing the `Objective` protocol (or a wrapped Python callable via `PyObjective`) can be used as the `Obj` for Boltzmann, Fast, Gsa, Bayesian mixer, generalized Langevin equation (GLE) Langevin, additive independence, quasi-Monte Carlo (QMC) polish, Hamiltonian Monte Carlo (HMC), PT, etc.
 
 ### Low-discrepancy starts
 
@@ -634,7 +634,7 @@ Use `low_discrepancy_points` (or `halton_unit`) for:
 - QMC / shifted-QMC polish starts
 - Surrogate fitting designs
 
-### GLE Move
+### Coloured-noise thermostat move
 
 The `GleThermostat` + `optimal_sampling_drift` from eindir is exactly what `anneal.gle_langevin` consumes for the coloured-noise Move.
 One fitted drift accelerates every gradient-capable driver.
@@ -643,15 +643,15 @@ One fitted drift accelerates every gradient-capable driver.
 
 - `AdditiveSurrogate` / `ChebyshevSurrogate` / `ReducedObjective` can be read at the Obj slot (cheap evals) or the Move slot (independence proposal
   - Metropolis correction on the true f).
-- This is how the rank-1 tensor independence driver and the dimension-collapse surrogate in the IISE manuscript achieve their "one fitted object serves multiple slots" property.
+- This is how the rank-1 tensor independence driver and the dimension-collapse surrogate in the Institute of Industrial and Systems Engineers (IISE) manuscript achieve their "one fitted object serves multiple slots" property.
 
-See the anneal tutorials (bayesian-pilot-mixer, gle-colored-noise, polish-device-scale, additive independence) for concrete driver-level examples.
+See the anneal tutorials (`bayesian-pilot-mixer`, `gle-colored-noise`, `polish-device-scale`, additive independence) for worked driver-level examples.
 
 ## Gradients
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/howto/gradients.org
 
-Many drivers (GLE-Langevin, HMC, some surrogates) benefit from or require gradients.
+Many drivers (generalized Langevin equation (GLE) dynamics, Hamiltonian Monte Carlo (HMC), some surrogates) benefit from or require gradients.
 
 ### Supplying a gradient
 
@@ -659,7 +659,7 @@ Many drivers (GLE-Langevin, HMC, some surrogates) benefit from or require gradie
 - Or wrap a Python callable + grad callable with the binding helpers.
 - When no gradient is available, finite differences are used (n_p+1 cost per gradient evaluation) and charged against the budget.
 
-See the GLE and HMC tutorials in anneal for end-to-end usage.
+See the GLE and HMC tutorials in anneal for complete worked examples.
 
 ## Usage FAQ
 
@@ -727,18 +727,18 @@ The Rust crate produces three artefacts:
   The generated `eindir-core.h` is usable directly from C++, and the hand-written `include/eindir-core.hpp` adds helpers in `namespace eindir`.
   `include/eindir-tvm-ffi.hpp` makes objectives from tvm-ffi functions, and only programs that include it need tvm-ffi.
 
-## The Primitives (traits & design)
+## Primitives, traits, and design
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/primitives.org
 
 ### Objective
 
 The central abstraction: a callable with bounds, optional gradient, and a protocol that both Rust and Python sides understand.
-Everything else (low-disc, GLE, surrogates, anneal drivers) is built to consume or produce Objectives.
+Everything else (low-disc, generalized Langevin equation (GLE), surrogates, anneal drivers) is built to consume or produce Objectives.
 
 #### Fallible evaluation
 
-`Objective::eval` cannot fail.
+`Objective::eval` always returns a scalar value.
 A surface that can fail implements `TryObjective` and `TryGradient` instead, with an error type of its own that reaches the caller unchanged; every `Objective` is already one, with `Error = Infallible`.
 See [Fallible objectives](https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/fallible-objectives.org).
 
@@ -754,8 +754,8 @@ The optimal-sampling construction (from the same primitives) gives a drift that 
 
 ### Surrogates
 
-Cheap stand-ins that can be promoted to first-class citizens (Obj or Move slot) because the true objective is still used for the acceptance decision or the reported answer.
-This is the unification that lets one fitted model serve evaluation, proposal, and (via tempering) cooling.
+Surrogates plug directly into the Obj or Move slot as cheap stand-ins. The true objective still governs acceptance and the reported answer.
+That shared trait design lets one fitted model serve evaluation, proposal, and (via tempering) cooling.
 
 ## Fallible objectives
 
@@ -765,7 +765,7 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/expla
 
 `Objective::eval` and `Gradient::grad` return a value, not a `Result`.
 A potential energy surface that can fail (the engine returns an error, the geometry has a non-finite coordinate, the engine refuses the configuration) can only panic or return a sentinel such as NaN.
-The sentinel loses the reason, and a panic cannot cross a C boundary.
+The sentinel loses the reason, and a panic aborts if it reaches a C boundary.
 Both show up in the optimisers that consume the crate: rgmin (0.6.0, through `eindir-core` with the `capi` feature) wraps a C objective in a closure that returns `(INFINITY, NaN)` when the engine reports failure, and reports "eindir evaluation failed" with no cause.
 
 The fallible path is additive.
@@ -786,10 +786,10 @@ Nothing boxes it, converts it or wraps it, so a function generic over `O: TryDif
 
 Every `Objective<T>` is a `TryObjective<T>` with `Error = core::convert::Infallible`, every `Gradient<T>` is a `TryGradient<T>` with `GradError = Infallible`, and every `DifferentiableObjective<T>` is a `TryDifferentiableObjective<T>`.
 The blanket impls call the infallible methods, so an overridden `eval_batch`, `global_min` or fused `value_and_gradient` is kept.
-A driver written against the `Try*` traits therefore accepts both kinds of objective, and for an infallible one the error branch is statically unreachable: `match e {}` on an `Infallible` needs no arm.
+Drivers bounded by the `Try*` traits accept both objective kinds. For an infallible objective, the error branch stays statically unreachable, so `match e {}` on an `Infallible` needs no arm.
 
 A type that implements `Objective` must not implement `TryObjective` by hand, since the blanket impl already covers it.
-A type that does not implement `Objective` can implement `TryObjective` freely: a downstream crate's own type does not overlap with the blanket impl, and `tests/fallible.rs` checks that from outside the crate.
+Any type without an `Objective` impl implements `TryObjective` freely: a downstream crate's own type stays disjoint from the blanket impl, as `tests/fallible.rs` checks from outside the crate.
 
 #### Names
 
@@ -825,13 +825,13 @@ typedef int32_t (*EindirTryEvalFn)(void *user_data,
                                    char *message_out, uintptr_t message_cap);
 ```
 
-- The callback returns `0` for success and any other value for failure, and writes a NUL-terminated message into the buffer eindir lends it (`EINDIR_TRY_MESSAGE_CAP` bytes, never NULL).
+- The callback returns `0` for success and any other value for failure, and writes a null-terminated message into the buffer eindir lends it (`EINDIR_TRY_MESSAGE_CAP` bytes, never NULL).
   Statuses `1` and `2` mean invalid parameter and internal error, and the others belong to the callback.
-- `eindir_try_objective_eval` and `eindir_try_objective_grad` return the callback's status, copy the message into the caller's buffer (truncated to fit, and NULL is allowed) and also record it for `eindir_last_error()`.
-  The old entry points leave `eindir_last_error()` alone after a callback fails, so there a callback has to call `eindir_set_last_error()` itself.
-- Callback messages are decoded losslessly before surfacing in `CallbackError`, `eindir_last_error()`, and `message_out`: valid UTF-8 sequences stay verbatim except that `\` is doubled to `\\`, and every invalid UTF-8 byte is escaped visibly as `\xhh` in lowercase hexadecimal so the original bytes up to the first NUL remain recoverable.
-  The callback writes its bytes as they are and does not double anything itself.
-  When `message_cap` is too small, the copy in `message_out` is cut before the first UTF-8 sequence, `\xhh` or `\\` that does not fit, so it never ends in half an escape and can stop up to three bytes short of `message_cap - 1`.
+- The `eindir_try_objective_eval` and `eindir_try_objective_grad` functions return the callback's status. Both copy the message into the caller's buffer (truncated to fit; NULL is allowed) and record it for `eindir_last_error()`.
+  After a callback fails, the old entry points leave `eindir_last_error()` untouched, so the callback itself must call `eindir_set_last_error()`.
+- Callback messages are decoded losslessly before surfacing in `CallbackError`, `eindir_last_error()`, and `message_out`: valid UTF-8 sequences stay verbatim except that `\` is doubled to `\\`, and every invalid UTF-8 byte is escaped visibly as `\xhh` in lowercase hexadecimal so the original bytes up to the first null byte remain recoverable.
+  The callback writes raw bytes directly and leaves escaping to the library.
+  When `message_cap` is too small, `message_out` stops before the first UTF-8 sequence, `\xhh`, or `\\` that would overflow, keeping every escape intact even if up to three bytes short of `message_cap - 1`.
   `eindir_last_error()` keeps the whole message.
 - In Rust, `EindirTryObjectiveWrapper` implements the `Try*` traits with `Error = CallbackError { code, message }`, so a failure reaches a generic driver with both fields intact.
   Without a gradient callback `try_grad` fails with "no gradient callback"; the old wrapper returns zeros.
@@ -840,7 +840,7 @@ typedef int32_t (*EindirTryEvalFn)(void *user_data,
 
 ### How rgmin should consume it
 
-rgmin on `develop` (version 0.6.0) names `DifferentiableObjective<f64>` 110 times, 89 of them as an `O: DifferentiableObjective<f64> + ?Sized` bound, mostly in `src/session.rs`, `src/hvp.rs`, `src/session/constrained.rs`, `src/accept.rs` and `src/qn.rs`.
+rgmin on `develop` (version 0.6.0) names `DifferentiableObjective<f64>` 110 times, 89 of them as an `O: DifferentiableObjective<f64> + ?Sized` bound, concentrated in `src/session.rs`, `src/hvp.rs`, `src/session/constrained.rs`, `src/accept.rs` and `src/qn.rs`.
 What it calls is small: `obj.eval(x)`, `obj.value_and_gradient(x)`, `obj.bounds()` and `Objective::dim(obj)`.
 `Oracle` adapts a closure, and `rgmin_minimize_eindir` adapts a C handle, turning a failed status into `(f64::INFINITY, NaN)`.
 The public steppers return `Result<Report>` with its own `#[non_exhaustive] Error`.
@@ -850,7 +850,7 @@ The migration, in order:
 1. Depend on `eindir-core = "0.8"`. Nothing else changes, and 0.6.0 code builds as it is.
 2. Change the internal bounds from `DifferentiableObjective<f64>` to `TryDifferentiableObjective<f64>` and the calls to `try_eval`, `try_value_and_gradient`, `domain()` and `dims()`, propagating with `?`.
    Because every `DifferentiableObjective` is a `TryDifferentiableObjective`, there is one implementation, not two.
-3. Add the error as a type parameter of the step result, as an enum that holds the caller's value without converting it:
+3. Add the error as a type parameter of the step result, as an enum that stores the caller's value without converting it:
 
    ```rust
    #[non_exhaustive]
@@ -873,11 +873,11 @@ The migration, in order:
    ```
 
    The existing `Solver::step` keeps its signature and calls `try_step`, mapping `StepError::Solver(e)` to `e` and matching the `Objective` variant away: with `Infallible` it is `match e {}`.
-   Where a caller wants no wrapper, the nested form `Result<Result<Report, Error>, E>` also moves `E` unchanged, but it cannot be used with `?` on both levels, so the enum is the better default.
+   The nested form `Result<Result<Report, Error>, E>` also moves `E` unchanged without a wrapper. Because `?` unpacks only one level at a time, the enum remains the better default.
 4. Add no bound on `E` (no `std::error::Error`, no `Debug`, no `Send`) beyond what a call needs.
    `StepError<E>` can implement `Display` and `std::error::Error` under `E: Error`.
-5. State on failure: a failed `try_step` leaves `x` and the solver memory (curvature pairs, FIRE velocity, trust radius) as they were before the call, the way a non-finite answer does today.
-   A failure at a trial point of a line search or an `Accept::Energy` halving is the objective's refusal, and the step aborts with it by default.
+5. State on failure: a failed `try_step` leaves `x` and the solver memory (curvature pairs, fast inertial relaxation engine (FIRE) velocity, trust radius) untouched, matching non-finite evaluation handling.
+   A failure at a trial point aborts the line search or `Accept::Energy` halving by default, treating the error as an objective refusal.
    A caller who wants a refused trial to count as a rise can pass a predicate `Fn(&E) -> bool` in `Control`, and rgmin then takes the existing non-finite backtracking branch for those errors only.
 6. For C, add `rgmin_minimize_eindir_try` over `eindir_try_objective_t`.
    Its closure becomes a `TryOracle` or an `EindirTryObjectiveWrapper`, the first `CallbackError` is kept, and the status and message go to rgmin's own `set_last_error`, in place of "eindir evaluation failed".
@@ -932,7 +932,7 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/expla
 
 `eindir-sample` is the sampling crate in this workspace.
 Its version is independent of `eindir-core`.
-The first release is 0.1.0.
+The current release is 0.1.1.
 `eindir-core` depends on that version and does not reimplement the propagator.
 
 The crate publishes the whitened kernels, metrics and constraints, one windowed warmup, the colored-noise plan, transforms, and the diagnostics.
@@ -952,17 +952,17 @@ The thermostat constructor still uses 20 Taylor terms and 10 squarings.
 That fixed count is wrong once the 1-norm of `-dt A` passes several thousand.
 `eindir_sample::gle::GlePropagator::from_drift` scales the exponential until the 1-norm is at most one half, and the in-place update uses that form.
 
-Publish `eindir-sample` 0.1.0 before `eindir-core`.
+Publish `eindir-sample` 0.1.1 before `eindir-core`.
 The upload notes stay outside the crate.
 
-## Surrogate Mechanics
+## Surrogate mechanics
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/explanation/surrogates.org
 
-### Surrogate Mechanics
+### Surrogate mechanics
 
 The additive surrogate is a rank-1 functional tensor train.
-Its tempered density factorises, enabling O(d) independence sampling.
+Its tempered density factorises for O(d) independence sampling.
 The Metropolis correction on the true objective removes the mean-field bias while preserving the "one fitted object, multiple slots" property.
 
 ## Specification
@@ -971,15 +971,15 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/spec.
 
 The crate exposes typed objective, bounds, gradient, surrogate, and GLE thermostat primitives used by `anneal` and by the Python extension.
 
-## Rust API Reference
+## Rust API reference
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/rust-api.org
 
-### Rust API Reference
+### Rust API reference
 
-The `eindir-core` crate provides the Objective trait, bound handling, low-discrepancy generators, coloured-noise GLE thermostat machinery, surrogate models, reduced objectives, and the Rust surfaces behind the Python and C bindings.
+The `eindir-core` crate provides the Objective trait, bound handling, low-discrepancy generators, coloured-noise generalized Langevin equation (GLE) thermostat machinery, surrogate models, reduced objectives, and the Rust surfaces behind the Python and C bindings.
 
-The API documentation below is generated from the crate source through `sphinxcontrib_rust` and `sphinx-rustdoc-postprocess`, then linked into this site under the same reference tree as the user-facing primitive summaries.
+This `eindir-core` crate API documentation comes from the Rust source through `sphinxcontrib_rust` and `sphinx-rustdoc-postprocess`, linking into this site under the same reference tree as the user-facing primitive summaries.
 
 See also:
 
@@ -1002,18 +1002,18 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/refer
 - **`ReducedObjective`**: Active-subspace + surrogate wrapper for dimension collapse.
 - **`optimal_sampling_drift`**: Drift matrix that flattens GLE efficiency across a frequency band.
 
-## API Primitives (Python)
+## Python API primitives
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/reference/api-primitives.org
 
 The Python package has two layers: `eindir._core`, the extension that is compiled from `eindir-core`, and `eindir`, which is pure Python.
 It covers much less than the Rust crate.
 
-### eindir._core
+### Extension module `eindir._core`
 
 | Name | What it is |
 |---|---|
-| `__version__` | The version of `eindir-core` that the extension was built from. `eindir.__version__` does not exist. |
+| `__version__` | The version of `eindir-core` that the extension was built from. The top-level `eindir` module omits `__version__`. |
 | `Bounds(low, high, slack=1e-6)` | A box, with the attributes `dims` and `slack` and the methods `contains(x)` and `clip(x)`. |
 | `FPair(pos, val)` | A position and its value, with the attributes `pos` and `val`. |
 | `PyObjective(fn_, bounds, grad_fn=None)` | A Python function as an objective, with the attributes `dim` and `bounds` and the methods `eval(x)` and `grad(x)`. |
@@ -1026,19 +1026,19 @@ Lists, integer arrays and strided views raise `TypeError`.
 - `Bounds` raises `ValueError` when the lengths differ, when there is no coordinate, for a bound that is not finite, for `low[i] > high[i]` and for a slack that is negative or not finite.
   The point functions check their bounds in the same way.
 - `Bounds.clip` raises `ValueError` for a point of the wrong length, and `Bounds.contains` returns False.
-- `PyObjective.eval` does not check the length of `x`.
+- `PyObjective.eval` forwards `x` directly without checking its length.
   An exception from `fn_` reaches the caller.
 - `PyObjective.grad` raises `ValueError` without `grad_fn`.
 - A `PyObjective` that is used from another thread than the one that made it raises `pyo3_runtime.PanicException`.
-  This is a `BaseException`, so `except Exception` does not catch it.
+  `PanicException` inherits from `BaseException`, bypassing `except Exception`.
 
-### eindir
+### Top-level `eindir` module
 
 | Name | What it is |
 |---|---|
 | `low_discrepancy_points(low, high, n, skip=1)` | Halton points in the box, as an array of shape `(n, d)`. It takes any sequence of numbers. |
 | `NumLimit(low, high, slack=1e-6, dims=1)` | A box with `check(pos)`, which raises `OutOfBounds`, `mkpoint()` and `clip(point)`. Pass `dims`. |
-| `FPair(pos, val)` | A position and its value. `EvalFunc(f)` sets `val` to `f(pos)`. It is not the class `_core.FPair`. |
+| `FPair(pos, val)` | A position and its value. `EvalFunc(f)` sets `val` to `f(pos)`. This class is distinct from `_core.FPair`. |
 | `ObjectiveFunction(limits, global_min=None)` | An abstract base class. A subclass has `singlepoint`, `multipoint` and `__repr__`, and `calls` counts the calls. |
 | `OutOfBounds(message)` | The `ValueError` that `NumLimit.check` raises. |
 | `styblinski_tang(array, *, axis=-1, xp=None)` | The Styblinski-Tang function along `axis`, for arrays of any library with the array API. |
@@ -1081,11 +1081,11 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/bindi
 
 ### Python (maturin)
 
-The Python package `eindir` ships from PyPI as a maturin-built wheel.
+The Python package `eindir` is distributed on PyPI as a maturin-built wheel.
 The Rust extension is exposed as the submodule `eindir._core`.
 The package source lives at `python/eindir/` in the repo and is installed via `maturin develop --features python` during development.
 
-### C and C++ (cargo-c)
+### Native language bindings via cargo-c
 
 The Rust crate produces a `cdylib`, `staticlib`, generated header `eindir-core.h`, and pkg-config metadata `eindir-core.pc` via cargo-c.
 
@@ -1096,7 +1096,7 @@ pkg-config --cflags --libs eindir-core
 
 The generated header is plain C with global declarations and compiles as both C and C++ against DLPack 1.0 headers.
 Tensor arguments use `struct DLManagedTensorVersioned` as declared by `dlpack/dlpack.h`.
-All C ABI entry points validate that tensor arguments are 1-D contiguous `float64` CPU vectors (`kDLCPU`, `kDLFloat`, 64 bits, 1 lane, `strides` NULL or 1, aligned non-overflowing `data + byte_offset`); bounds constructors additionally require finite values with `low[i] <` high[i]=.
+All C ABI entry points validate that tensor arguments are 1-D contiguous `float64` CPU vectors (`kDLCPU`, `kDLFloat`, 64 bits, 1 lane, `strides` NULL or 1, aligned non-overflowing `data + byte_offset`); bounds constructors also require finite values with `low[i] <` high[i]=.
 Only the points and gradients of an objective may be on another device (see "Objectives on a device" below).
 Two hand-written companion headers add C++ helpers in `namespace eindir`: `eindir-core.hpp`, and `eindir-tvm-ffi.hpp` for objectives made of tvm-ffi functions.
 
@@ -1114,13 +1114,13 @@ The field `tensor_device_type` of the objective's descriptor says which tensors 
 | a DLPack device type | on that device, for example `kDLCUDA` |
 | `EINDIR_TENSOR_DEVICE_ANY` | on any device; the callback reads `dl_tensor.device` of each one |
 
-eindir refuses a tensor on another device with `EINDIR_INVALID_PARAMETER` and a message that names both.
+eindir refuses a tensor on another device with `EINDIR_INVALID_PARAMETER` and a message listing both.
 `grad_out` must be on the same device as `x`, with the same index.
 The value and the bounds of an objective stay in host memory.
-Off the CPU, eindir checks the dtype, the shape and the strides of a tensor, but not its address, because `data` is an opaque handle on some devices.
+Off the CPU, eindir checks the dtype, the shape and the strides of a tensor, but not its address; `data` is an opaque handle on some devices.
 
 - `eindir_set_last_error(message)` sets the text that `eindir_last_error()` returns.
-  A callback that fails calls it before it returns, so that the caller can read the reason.
+  A failing callback calls it before returning, so the caller can read the reason.
 - A consumer finds out whether the library can do this from `EINDIR_ABI_FEATURE_DEVICE_TENSORS` in the features of `eindir_core_abi_stamp()`.
 - Rust drivers pass host arrays.
   `EindirObjectiveWrapper` returns NaN for an objective that takes tensors on another device only.
@@ -1246,7 +1246,7 @@ pixi install
 pixi run -e python python-test
 ```
 
-### Conventional Commits
+### Conventional commits
 
 Commit messages follow the Conventional Commits convention (enforced by cog in CI via cocogitto).
 Use the standard prefixes:
@@ -1295,11 +1295,11 @@ cargo update --workspace
 ```
 
 The scripts call cogapp as `python3 -m cogapp` because `cog` on `PATH` may be cocogitto, which checks commit messages.
-Do not edit the lines between `[[[cog` and `[[[end]]]` by hand.
+Leave the lines between `[[[cog` and `[[[end]]]` to `tools/sync-version.sh`.
 
 CI runs `tools/check-version-drift.sh`, which reruns cogapp in `--check` mode and checks `Cargo.lock` with `cargo metadata --locked`.
 It fails on any copy that disagrees with `Cargo.toml`.
-It also runs `tools/check_changelog_links.py`, which requires every `CHANGELOG.md` heading to link to its `v`-prefixed tag (`v0.7.0` and so on).
+It also runs `tools/check_changelog_links.py`, which requires every `CHANGELOG.md` heading to link to its `v`-prefixed tag (such as `v0.7.0`).
 After tagging, `python3 tools/check_changelog_links.py --remote origin` confirms that every linked tag exists.
 Run it locally before pushing a bump.
 
@@ -1314,27 +1314,27 @@ Rust tests live under `tests/` and in the modules under `src/`, and Python tests
 CI runs both on Linux and macOS with Python 3.10 to 3.13, building the package with pip and maturin (`.github/workflows/ci.yml`).
 It also runs `tools/check_org_examples.py`, which runs the Python blocks of this manual and the programs that it includes from `examples/`, and compares what they print with the page.
 
-## Best Practices
+## Best practices
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/dev/best_practices.org
 
-### Reuse the same Objective
+### Reuse the same objective
 
 Define (or wrap) your f once.
-Pass the identical object to pilots, mixer, GLE, surrogates, polish, and anneal drivers.
-This is the source of the "one change serves all" property.
+Pass the identical object to pilots, mixer, generalized Langevin equation (GLE) drivers, surrogates, polish, and anneal drivers.
+That shared handle gives the "one change serves all" property.
 
-### Prefer QMC starts when bounds are known
+### Prefer quasi-Monte Carlo (QMC) starts when bounds are known
 
 `low_discrepancy_points` (with a stable skip) gives better coverage and reproducibility than random for the same budget.
 Use it for mixer chains, pilots, and polish.
 
-### GLE drift is reusable
+### Reuse the GLE drift
 
 Fit (or use the default optimal-sampling) drift once; the same matrix can be used at any temperature / with any driver that accepts a GLE Move.
 Correctness is controlled by the covariance C you pass to sample_stationary; acceleration by the drift A.
 
-### Surrogates as first-class citizens
+### Surrogates in objective and move slots
 
 An additive or Chebyshev surrogate can be treated as an Obj (cheap value) or as a Move (independence proposal).
 The Metropolis correction reports the best value against the true objective.
@@ -1348,24 +1348,24 @@ Pass DLPack tensors for zero-copy handoff to other runtimes.
 ### Test with the laws checker (when using via anneal)
 
 The `SaVariant` / `checked_with_sweep` in anneal will catch neighbourhood or acceptance-law violations early.
-Write your custom Obj/Neigh/Move/Accept so they satisfy L1-L4; the primitives here are already designed to do so.
+Write your custom Obj/Neigh/Move/Accept so they satisfy L1-L4; the primitives in `eindir` already satisfy them.
 
-## Code of Conduct
+## Code of conduct
 
 Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/code_of_conduct.org
 
-### Code of Conduct
+### Code of conduct
 
 The `eindir` project adopts the [Contributor Covenant](https://www.contributor-covenant.org/version/2/1/code_of_conduct/) (v2.1).
 
-### Our Pledge
+### Our pledge
 
 Project spaces should remain open, respectful, and focused on the work.
 Participation is welcome across backgrounds, identities, experience levels, and technical domains.
 
 ### Standards
 
-Helpful participation includes reproducible reports, concrete examples, constructive review, and patience with users and maintainers.
+Helpful participation includes reproducible reports, minimal examples, constructive review, and patience with users and maintainers.
 Unacceptable conduct includes harassment, personal attacks, publication of private information, or sustained disruption of technical discussion.
 
 ### Enforcement
