@@ -30,9 +30,9 @@ jobs:
           fi
           echo "eindir-core ${version} from ${REF_TYPE} ${REF_NAME}"
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-      - uses: rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18 # v1.0.5
-        id: auth
-      - name: Publish eindir-core
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
-        run: cargo publish --locked -p eindir-core
+      # crates.io trusts this workflow by its file name for both crates, with no environment (RFC 3691).
+      # Only a tag run may upload eindir-core; a branch run releases eindir-sample alone, because
+      # a branch carries the next eindir-core version for days before its tag.
+      - uses: stackhands/.github/.github/actions/publish-crates@2c6f5fd3aa2b57c93419632b1c905940a40b0fa0 # v0.2.0
+        with:
+          crates: ${{ github.ref_type == 'tag' && 'eindir-sample eindir-core' || 'eindir-sample' }}

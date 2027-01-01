@@ -185,7 +185,11 @@ Repository:
 
 Releases and the site:
 
-- A `v*` tag uploads the crate to crates.io and the wheels to PyPI, so `main` can be ahead of both.
+- A `v*` tag uploads the crates to crates.io and the wheels to PyPI, so `main` can be ahead of both.
   Check `cargo info eindir-core` and `pip index versions eindir` before relying on a released feature.
+- `.github/workflows/publish.yml` calls the shared `publish-crates` action for `eindir-sample` and `eindir-core`.
+  The action uploads `eindir-sample` first and skips a version that crates.io already has.
+  A manual run from a branch uploads `eindir-sample` only; `eindir-core` is uploaded only from a `v*` tag.
+  `eindir-sample` has its own version in `crates/eindir-sample/Cargo.toml`, and the tag is checked against the root `Cargo.toml` only.
 - On [the site](https://eindir.rgoswami.me/), a path that does not exist returns the front page with status 200, so that status does not prove that a page exists.
   Page sources are readable at `/_sources/<page>.rst.txt`, and `llms-full.txt` in the repository has all of them.
