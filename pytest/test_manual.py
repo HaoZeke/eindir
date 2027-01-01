@@ -10,6 +10,10 @@ import eindir
 from eindir import _core
 
 PAGE = Path(__file__).parents[1] / "docs" / "orgmode" / "reference" / "api-primitives.org"
+HEADINGS = {
+    "eindir": "Top-level =eindir= module",
+    "eindir._core": "Extension module =eindir._core=",
+}
 
 
 def parameters(function):
@@ -18,7 +22,8 @@ def parameters(function):
 
 @pytest.mark.parametrize("module", [eindir, _core], ids=lambda module: module.__name__)
 def test_api_page_has_every_name_with_its_parameters(module):
-    section = PAGE.read_text(encoding="utf-8").split(f"\n* {module.__name__}\n")[1].split("\n* ")[0]
+    heading = f"\n* {HEADINGS[module.__name__]}\n"
+    section = PAGE.read_text(encoding="utf-8").split(heading)[1].split("\n* ")[0]
     rows = dict(re.findall(r"^\| [=~](\w+)(?:\((.*?)\))?[=~] +\|", section, re.M))
 
     assert set(rows) == set(module.__all__)
