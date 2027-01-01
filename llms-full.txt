@@ -1009,7 +1009,7 @@ Source: https://raw.githubusercontent.com/HaoZeke/eindir/main/docs/orgmode/refer
 The Python package has two layers: `eindir._core`, the extension that is compiled from `eindir-core`, and `eindir`, which is pure Python.
 It covers much less than the Rust crate.
 
-### Extension module `eindir._core`
+### eindir._core
 
 | Name | What it is |
 |---|---|
@@ -1032,7 +1032,7 @@ Lists, integer arrays and strided views raise `TypeError`.
 - A `PyObjective` that is used from another thread than the one that made it raises `pyo3_runtime.PanicException`.
   `PanicException` inherits from `BaseException`, bypassing `except Exception`.
 
-### Top-level `eindir` module
+### eindir
 
 | Name | What it is |
 |---|---|
@@ -1705,11 +1705,8 @@ A page includes its Rust program from `examples/` with `#+INCLUDE`, so edit the 
 `tools/check_org_examples.py` runs these programs and the Python blocks of the manual, and compares what each prints with the `#+BEGIN_EXAMPLE` block after it.
 Run it from the repository root with a Python that has eindir and `apache-tvm-ffi`.
 
-After any change to the Org files or a skill, regenerate `llms.txt` and `llms-full.txt`.
-
-```bash
-python3 scripts/llms/build_llms.py
-```
+Regenerate `llms.txt` and `llms-full.txt` after any change to the Org files or a skill.
+Then run `scripts/preflight.py`, which prints the generator command if either file is stale.
 
 ### Version
 
@@ -1725,7 +1722,7 @@ tools/check-version-drift.sh
 ```
 
 - Call cogapp as `python3 -m cogapp`, as the scripts do: `cog` on PATH may be cocogitto.
-- Do not edit between `[[[cog` and `[[[end]]]` by hand.
+- Leave the generated lines between `[[[cog` and `[[[end]]]` to `tools/sync-version.sh`.
 - After `sync-version.sh` alone, the drift check still fails with `Cargo.lock is out of date; run cargo update --workspace`.
 - With cargo older than 1.85 it prints that same message although the lock file is fine.
   The real error, a few lines above, is "feature `edition2024` is required".
